@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/babarot/gh-infra/internal/fileset"
-	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/repository"
 	"github.com/babarot/gh-infra/internal/ui"
 )
@@ -179,7 +178,7 @@ func printApplyResults(p ui.Printer, repoResults []repository.ApplyResult, fileR
 		groupedResults := make(map[string][]repository.ApplyResult)
 		var groupResultOrder []string
 		for _, r := range repoByName[name] {
-			if r.Change.Resource == manifest.ResourceLabel || r.Change.Resource == manifest.ResourceMilestone {
+			if isGroupableResource(r.Change.Resource) {
 				if _, seen := groupedResults[r.Change.Resource]; !seen {
 					groupResultOrder = append(groupResultOrder, r.Change.Resource)
 				}
@@ -243,9 +242,9 @@ type changeGroup struct {
 }
 
 // isGroupableResource returns true for resources that should be grouped
-// under a sub-header (e.g. labels, milestones).
-func isGroupableResource(resource string) bool {
-	return resource == manifest.ResourceLabel || resource == manifest.ResourceMilestone
+// under a sub-header. GitLab basic settings have no groupable resources.
+func isGroupableResource(_ string) bool {
+	return false
 }
 
 // groupRepoChanges partitions changes into groups, collapsing consecutive
@@ -343,31 +342,11 @@ func repoChangesToDiffGroups(changes []repository.Change) []ui.DiffGroup {
 }
 
 func repoChangeGroupHeader(c repository.Change) string {
-	if resource, key, ok := splitBracketResource(c.Resource); ok {
-		switch resource {
-		case manifest.ResourceRuleset:
-			return fmt.Sprintf("ruleset %q", key)
-		case manifest.ResourceBranchProtection:
-			return fmt.Sprintf("branch protection %q", key)
-		}
-	}
 	header := c.Field
 	if s, ok := c.NewValue.(string); ok && s != "" {
 		header = fmt.Sprintf("%s[%s]", c.Field, s)
 	}
 	return header
-}
-
-func splitBracketResource(resource string) (name, key string, ok bool) {
-	prefix, rest, found := strings.Cut(resource, "[")
-	if !found || !strings.HasSuffix(rest, "]") {
-		return "", "", false
-	}
-	key = strings.TrimSuffix(rest, "]")
-	if prefix == "" || key == "" {
-		return "", "", false
-	}
-	return prefix, key, true
 }
 
 func changeToDiffItem(c repository.Change) ui.DiffItem {

@@ -19,8 +19,7 @@ type PlanOptions struct {
 	Paths         []string
 	FilterRepo    string
 	FailOnUnknown bool
-	ForceSecrets  bool // only meaningful when followed by Apply
-	DryRun        bool // true = plan only (skip secret resolution)
+	DryRun        bool
 }
 
 // PlanResult holds the outcome of the plan phase.
@@ -83,17 +82,7 @@ func Plan(opts PlanOptions) (*PlanResult, error) {
 		return nil, context.Canceled
 	}
 
-	if !opts.DryRun {
-		manifest.ResolveSecrets(parsed.Repositories)
-	}
-
-	var resolverOwner string
-	if len(parsed.Repositories) > 0 {
-		resolverOwner = parsed.Repositories[0].Metadata.Owner
-	}
-	resolver := manifest.NewResolver(runner, resolverOwner)
-
-	eng := newEngine(runner, resolver, p)
+	eng := newEngine(runner, p)
 
 	displayPaths := make([]string, len(paths))
 	for i, path := range paths {
@@ -145,8 +134,7 @@ func Plan(opts PlanOptions) (*PlanResult, error) {
 		g.Go(func() error {
 			var fetchErr error
 			repoChanges, targetRepos, fetchErr = eng.repo.Plan(ctx, parsed.Repositories, repository.PlanOptions{
-				FilterRepo:   opts.FilterRepo,
-				ForceSecrets: opts.ForceSecrets,
+				FilterRepo: opts.FilterRepo,
 			}, tracker)
 			return fetchErr
 		})

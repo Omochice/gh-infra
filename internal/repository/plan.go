@@ -11,8 +11,7 @@ import (
 
 // PlanOptions configures the plan phase for repositories.
 type PlanOptions struct {
-	FilterRepo   string
-	ForceSecrets bool
+	FilterRepo string
 }
 
 type repoResult struct {
@@ -55,8 +54,6 @@ func (p *Processor) Plan(ctx context.Context, repos []*manifest.Repository, opts
 		return nil, nil, nil
 	}
 
-	diffOpts := DiffOptions{ForceSecrets: opts.ForceSecrets, Resolver: p.resolver}
-
 	results := parallel.Map(ctx, targets, parallel.DefaultConcurrency, func(ctx context.Context, idx int, r *manifest.Repository) repoResult {
 		logger.Debug("fetch start", "repo", r.Metadata.FullName())
 		fullName := r.Metadata.FullName()
@@ -71,14 +68,7 @@ func (p *Processor) Plan(ctx context.Context, repos []*manifest.Repository, opts
 		}
 		tracker.Checkpoint(fullName, "fetched repository state")
 
-		// Cross-field dependencies that need current state to evaluate.
-		if err := ValidateDependencies(r, current); err != nil {
-			logger.Error("dependency validation failed", "repo", fullName, "err", err)
-			tracker.Error(fullName, err)
-			return repoResult{index: idx, repo: r, err: err, fatal: true}
-		}
-
-		changes := Diff(ctx, r, current, diffOpts)
+		changes := Diff(r, current)
 		logger.Debug("diff done", "repo", fullName, "changes", len(changes))
 		tracker.Done(fullName)
 		return repoResult{index: idx, repo: r, changes: changes}

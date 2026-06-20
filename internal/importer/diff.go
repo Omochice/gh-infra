@@ -85,13 +85,7 @@ func Diff(ctx context.Context, opts DiffOptions) (*Result, error) {
 		}
 	}
 
-	// Determine resolver owner from first target.
-	var resolverOwner string
-	if len(opts.Targets) > 0 {
-		resolverOwner = opts.Targets[0].Target.Owner
-	}
-	resolver := manifest.NewResolver(opts.Runner, resolverOwner)
-	proc := repository.NewProcessor(opts.Runner, resolver)
+	proc := repository.NewProcessor(opts.Runner)
 
 	// Build source reference counts across ALL file documents (not just matched ones)
 	// to detect shared templates that should not be overwritten.
@@ -117,11 +111,11 @@ func Diff(ctx context.Context, opts DiffOptions) (*Result, error) {
 			return fetchResult{tm: tm, skip: true}
 		}
 		if current.IsNew {
-			completeError(fullName, fmt.Errorf("repository not found on GitHub"))
+			completeError(fullName, fmt.Errorf("project not found on GitLab"))
 			return fetchResult{tm: tm, skip: true}
 		}
 
-		imported := repository.ToManifest(ctx, current, resolver)
+		imported := repository.ToManifest(current)
 		tracker.Checkpoint(fullName, "fetched repository state")
 		return fetchResult{tm: tm, imported: imported}
 	})

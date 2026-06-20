@@ -9,7 +9,7 @@ import (
 
 func TestNewProcessor(t *testing.T) {
 	mock := &glab.MockRunner{}
-	p := NewProcessor(mock, nil)
+	p := NewProcessor(mock)
 	if p == nil {
 		t.Fatal("expected non-nil Processor")
 		return
@@ -47,7 +47,7 @@ func TestFetchRepository(t *testing.T) {
 		},
 	}
 
-	p := NewProcessor(mock, nil)
+	p := NewProcessor(mock)
 	state, err := p.FetchRepository(context.Background(), "myorg", "myrepo", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -83,7 +83,7 @@ func TestFetchRepository_NotFound(t *testing.T) {
 		},
 	}
 
-	p := NewProcessor(mock, nil)
+	p := NewProcessor(mock)
 	state, err := p.FetchRepository(context.Background(), "myorg", "missing", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

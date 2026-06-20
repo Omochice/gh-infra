@@ -15,7 +15,6 @@ func newApplyCmd() *cobra.Command {
 	var (
 		repo          string
 		autoApprove   bool
-		forceSecrets  bool
 		failOnUnknown bool
 	)
 
@@ -26,7 +25,6 @@ func newApplyCmd() *cobra.Command {
 			return runApply(args, applyCommandOptions{
 				FilterRepo:    repo,
 				AutoApprove:   autoApprove,
-				ForceSecrets:  forceSecrets,
 				FailOnUnknown: failOnUnknown,
 			})
 		},
@@ -34,7 +32,6 @@ func newApplyCmd() *cobra.Command {
 
 	cmd.Flags().StringVarP(&repo, "repo", "r", "", "Target specific repository only")
 	cmd.Flags().BoolVar(&autoApprove, "auto-approve", false, "Skip confirmation prompt")
-	cmd.Flags().BoolVar(&forceSecrets, "force-secrets", false, "Always re-set all secrets (even if they already exist)")
 	cmd.Flags().BoolVar(&failOnUnknown, "fail-on-unknown", false, "Error on YAML files with unknown Kind")
 
 	return cmd
@@ -43,7 +40,6 @@ func newApplyCmd() *cobra.Command {
 type applyCommandOptions struct {
 	FilterRepo    string
 	AutoApprove   bool
-	ForceSecrets  bool
 	FailOnUnknown bool
 }
 
@@ -52,7 +48,6 @@ func runApply(paths []string, opts applyCommandOptions) error {
 		Paths:         paths,
 		FilterRepo:    opts.FilterRepo,
 		FailOnUnknown: opts.FailOnUnknown,
-		ForceSecrets:  opts.ForceSecrets,
 		DryRun:        false,
 	})
 	if err != nil {

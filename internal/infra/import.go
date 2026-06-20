@@ -9,7 +9,6 @@ import (
 
 	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/importer"
-	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/parallel"
 	"github.com/babarot/gh-infra/internal/repository"
 	"github.com/babarot/gh-infra/internal/ui"
@@ -26,8 +25,7 @@ func Import(args []string) error {
 	p := ui.NewStandardPrinter()
 
 	runner := glab.NewRunner(false)
-	resolver := manifest.NewResolver(runner, targets[0].Target.Owner)
-	eng := newEngine(runner, resolver, p)
+	eng := newEngine(runner, p)
 
 	label := "repository"
 	if len(targets) != 1 {
@@ -69,7 +67,7 @@ func Import(args []string) error {
 			tracker.Error(fullName, fmt.Errorf("project not found on GitLab"))
 			return fetchResult{err: fmt.Errorf("project %s not found on GitLab", fullName)}
 		}
-		m := repository.ToManifest(ctx, current, resolver)
+		m := repository.ToManifest(current)
 		data, err := goyaml.Marshal(m)
 		if err != nil {
 			tracker.Error(fullName, fmt.Errorf("marshal: %w", err))

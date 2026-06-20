@@ -1,6 +1,6 @@
 package manifest
 
-// RepositorySet represents multiple repositories with shared defaults.
+// RepositorySet represents multiple projects with shared defaults.
 type RepositorySet struct {
 	APIVersion   string                 `yaml:"apiVersion"`
 	Kind         string                 `yaml:"kind"`
@@ -14,12 +14,10 @@ type RepositorySetMetadata struct {
 }
 
 type RepositorySetDefaults struct {
-	Reconcile *RepositoryReconcile `yaml:"reconcile,omitempty"`
-	Spec      RepositorySpec       `yaml:"spec"`
+	Spec RepositorySpec `yaml:"spec"`
 }
 
 type RepositorySetEntry struct {
-	Name      string               `yaml:"name"`
-	Reconcile *RepositoryReconcile `yaml:"reconcile,omitempty"`
-	Spec      RepositorySpec       `yaml:"spec"`
+	Name string         `yaml:"name"`
+	Spec RepositorySpec `yaml:"spec"`
 }

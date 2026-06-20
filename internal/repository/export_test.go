@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"context"
 	"testing"
 
 	"github.com/babarot/gh-infra/internal/manifest"
@@ -17,7 +16,7 @@ func TestToManifest(t *testing.T) {
 		Topics:      []string{"go", "cli"},
 	}
 
-	repo := ToManifest(context.Background(), state, nil)
+	repo := ToManifest(state)
 
 	if repo.APIVersion != manifest.APIVersion {
 		t.Errorf("APIVersion = %q, want %q", repo.APIVersion, manifest.APIVersion)

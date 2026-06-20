@@ -8,17 +8,15 @@ import (
 	"strings"
 
 	"github.com/babarot/gh-infra/internal/glab"
-	"github.com/babarot/gh-infra/internal/manifest"
 )
 
 // Processor handles repository plan and apply operations.
 type Processor struct {
-	runner   glab.Runner
-	resolver *manifest.Resolver
+	runner glab.Runner
 }
 
-func NewProcessor(runner glab.Runner, resolver *manifest.Resolver) *Processor {
-	return &Processor{runner: runner, resolver: resolver}
+func NewProcessor(runner glab.Runner) *Processor {
+	return &Processor{runner: runner}
 }
 
 // projectID returns the URL-encoded GitLab project identifier (the
