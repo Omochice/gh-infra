@@ -49,7 +49,7 @@ All projects in the set belong to this namespace. For nested groups, use the ful
 
 All basic settings available in [Repository](../repository/) work identically in `RepositorySet`. See the Repository documentation for the field reference:
 
-- [General Settings](../repository/general/) — description, visibility, archived, topics
+- [Repository Spec](../repository/#spec) — description, visibility, archived, topics
 
 Only these four fields exist. The `defaults.spec` and each per-project `spec` may set any of them; per-project values override the defaults.
 
