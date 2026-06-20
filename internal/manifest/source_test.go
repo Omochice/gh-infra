@@ -11,71 +11,65 @@ import (
 	"testing"
 )
 
-func TestParseGitHubSource(t *testing.T) {
+func TestParseGitLabSource(t *testing.T) {
 	tests := []struct {
-		name      string
-		source    string
-		wantOwner string
-		wantRepo  string
-		wantPath  string
-		wantRef   string
-		wantErr   bool
+		name        string
+		source      string
+		wantProject string
+		wantPath    string
+		wantRef     string
+		wantErr     bool
 	}{
 		{
-			name:      "full path with ref",
-			source:    "github://octocat/hello-world/src/main.go@v1.0",
-			wantOwner: "octocat",
-			wantRepo:  "hello-world",
-			wantPath:  "src/main.go",
-			wantRef:   "v1.0",
+			name:        "full path with ref",
+			source:      "gitlab://octocat/hello-world/src/main.go@v1.0",
+			wantProject: "octocat/hello-world",
+			wantPath:    "src/main.go",
+			wantRef:     "v1.0",
 		},
 		{
-			name:      "full path without ref",
-			source:    "github://octocat/hello-world/src/main.go",
-			wantOwner: "octocat",
-			wantRepo:  "hello-world",
-			wantPath:  "src/main.go",
-			wantRef:   "",
+			name:        "full path without ref",
+			source:      "gitlab://octocat/hello-world/src/main.go",
+			wantProject: "octocat/hello-world",
+			wantPath:    "src/main.go",
+			wantRef:     "",
 		},
 		{
-			name:      "repo only no path",
-			source:    "github://octocat/hello-world",
-			wantOwner: "octocat",
-			wantRepo:  "hello-world",
-			wantPath:  "",
-			wantRef:   "",
+			name:        "project only no path",
+			source:      "gitlab://octocat/hello-world",
+			wantProject: "octocat/hello-world",
+			wantPath:    "",
+			wantRef:     "",
 		},
 		{
-			name:      "repo with ref no path",
-			source:    "github://octocat/hello-world@main",
-			wantOwner: "octocat",
-			wantRepo:  "hello-world",
-			wantPath:  "",
-			wantRef:   "main",
+			name:        "project with ref no path",
+			source:      "gitlab://octocat/hello-world@main",
+			wantProject: "octocat/hello-world",
+			wantPath:    "",
+			wantRef:     "main",
 		},
 		{
-			name:      "nested path with ref",
-			source:    "github://org/repo/deep/nested/path/file.txt@feature-branch",
-			wantOwner: "org",
-			wantRepo:  "repo",
-			wantPath:  "deep/nested/path/file.txt",
-			wantRef:   "feature-branch",
+			name:        "nested path with ref",
+			source:      "gitlab://org/repo/deep/nested/path/file.txt@feature-branch",
+			wantProject: "org/repo",
+			wantPath:    "deep/nested/path/file.txt",
+			wantRef:     "feature-branch",
 		},
 		{
-			name:    "invalid source missing repo",
-			source:  "github://octocat",
+			name:    "invalid source missing project",
+			source:  "gitlab://octocat",
 			wantErr: true,
 		},
 		{
 			name:    "invalid source empty",
-			source:  "github://",
+			source:  "gitlab://",
 			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			owner, repo, path, ref, err := parseGitHubSource(tt.source)
+			project, path, ref, err := parseGitLabSource(tt.source)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -85,11 +79,8 @@ func TestParseGitHubSource(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if owner != tt.wantOwner {
-				t.Errorf("owner: got %q, want %q", owner, tt.wantOwner)
-			}
-			if repo != tt.wantRepo {
-				t.Errorf("repo: got %q, want %q", repo, tt.wantRepo)
+			if project != tt.wantProject {
+				t.Errorf("project: got %q, want %q", project, tt.wantProject)
 			}
 			if path != tt.wantPath {
 				t.Errorf("path: got %q, want %q", path, tt.wantPath)
@@ -101,109 +92,77 @@ func TestParseGitHubSource(t *testing.T) {
 	}
 }
 
-func TestResolveGitHubFile(t *testing.T) {
-	r := &SourceResolver{}
-
+func TestDecodeGitLabFile(t *testing.T) {
 	t.Run("base64 encoded content", func(t *testing.T) {
 		content := "hello world\n"
 		encoded := base64.StdEncoding.EncodeToString([]byte(content))
-		data, _ := json.Marshal(struct {
-			Content  string `json:"content"`
-			Encoding string `json:"encoding"`
-		}{
-			Content:  encoded,
-			Encoding: "base64",
-		})
+		data, _ := json.Marshal(map[string]string{"content": encoded, "encoding": "base64"})
 
-		entries, err := r.resolveGitHubFile(data, "dest/file.txt")
+		got, err := decodeGitLabFile(data)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if len(entries) != 1 {
-			t.Fatalf("expected 1 entry, got %d", len(entries))
-		}
-		if entries[0].Path != "dest/file.txt" {
-			t.Errorf("path: got %q, want %q", entries[0].Path, "dest/file.txt")
-		}
-		if entries[0].Content != content {
-			t.Errorf("content: got %q, want %q", entries[0].Content, content)
+		if got != content {
+			t.Errorf("content: got %q, want %q", got, content)
 		}
 	})
 
 	t.Run("base64 with newlines", func(t *testing.T) {
 		content := "line1\nline2\nline3\n"
 		encoded := base64.StdEncoding.EncodeToString([]byte(content))
-		// Insert newlines as GitHub API does
+		// Insert newlines as the API may wrap base64 payloads
 		withNewlines := encoded[:10] + "\n" + encoded[10:]
-		data, _ := json.Marshal(struct {
-			Content  string `json:"content"`
-			Encoding string `json:"encoding"`
-		}{
-			Content:  withNewlines,
-			Encoding: "base64",
-		})
+		data, _ := json.Marshal(map[string]string{"content": withNewlines, "encoding": "base64"})
 
-		entries, err := r.resolveGitHubFile(data, "file.txt")
+		got, err := decodeGitLabFile(data)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if entries[0].Content != content {
-			t.Errorf("content: got %q, want %q", entries[0].Content, content)
+		if got != content {
+			t.Errorf("content: got %q, want %q", got, content)
 		}
 	})
 
 	t.Run("non-base64 encoding", func(t *testing.T) {
-		data, _ := json.Marshal(struct {
-			Content  string `json:"content"`
-			Encoding string `json:"encoding"`
-		}{
-			Content:  "raw content here",
-			Encoding: "utf-8",
-		})
+		data, _ := json.Marshal(map[string]string{"content": "raw content here", "encoding": "text"})
 
-		entries, err := r.resolveGitHubFile(data, "file.txt")
+		got, err := decodeGitLabFile(data)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if entries[0].Content != "raw content here" {
-			t.Errorf("content: got %q, want %q", entries[0].Content, "raw content here")
+		if got != "raw content here" {
+			t.Errorf("content: got %q, want %q", got, "raw content here")
 		}
 	})
 
 	t.Run("invalid JSON", func(t *testing.T) {
-		_, err := r.resolveGitHubFile([]byte("not json"), "file.txt")
+		_, err := decodeGitLabFile([]byte("not json"))
 		if err == nil {
 			t.Fatal("expected error for invalid JSON")
 		}
 	})
 }
 
-func TestResolveGitHub_NilRunGH(t *testing.T) {
-	r := &SourceResolver{RunGH: nil}
-	_, err := r.resolveGitHub(context.Background(), "github://owner/repo/file.txt", "dest.txt")
+func TestResolveGitLab_NilRunGlab(t *testing.T) {
+	r := &SourceResolver{RunGlab: nil}
+	_, err := r.resolveGitLab(context.Background(), "gitlab://owner/repo/file.txt", "dest.txt")
 	if err == nil {
-		t.Fatal("expected error when RunGH is nil")
+		t.Fatal("expected error when RunGlab is nil")
 	}
 }
 
-func TestResolveGitHub_SingleFile(t *testing.T) {
+func TestResolveGitLab_SingleFile(t *testing.T) {
 	content := "file content"
 	encoded := base64.StdEncoding.EncodeToString([]byte(content))
-	fileResp, _ := json.Marshal(struct {
-		Content  string `json:"content"`
-		Encoding string `json:"encoding"`
-	}{
-		Content:  encoded,
-		Encoding: "base64",
-	})
+	fileResp, _ := json.Marshal(map[string]string{"content": encoded, "encoding": "base64"})
 
 	r := &SourceResolver{
-		RunGH: func(_ context.Context, args ...string) ([]byte, error) {
+		RunGlab: func(_ context.Context, args ...string) ([]byte, error) {
 			return fileResp, nil
 		},
 	}
 
-	entries, err := r.resolveGitHub(context.Background(), "github://owner/repo/path/file.go", "dest/file.go")
+	entries, err := r.resolveGitLab(context.Background(), "gitlab://owner/repo/path/file.go@main", "dest/file.go")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -215,72 +174,62 @@ func TestResolveGitHub_SingleFile(t *testing.T) {
 	}
 }
 
-func TestResolveGitHub_WithRef(t *testing.T) {
+func TestResolveGitLab_WithRef(t *testing.T) {
 	var calledEndpoint string
 	r := &SourceResolver{
-		RunGH: func(_ context.Context, args ...string) ([]byte, error) {
+		RunGlab: func(_ context.Context, args ...string) ([]byte, error) {
 			calledEndpoint = args[1]
-			resp, _ := json.Marshal(struct {
-				Content  string `json:"content"`
-				Encoding string `json:"encoding"`
-			}{
-				Content:  base64.StdEncoding.EncodeToString([]byte("content")),
-				Encoding: "base64",
+			resp, _ := json.Marshal(map[string]string{
+				"content":  base64.StdEncoding.EncodeToString([]byte("content")),
+				"encoding": "base64",
 			})
 			return resp, nil
 		},
 	}
 
-	_, err := r.resolveGitHub(context.Background(), "github://owner/repo/file.go@v2.0", "dest.go")
+	_, err := r.resolveGitLab(context.Background(), "gitlab://owner/repo/file.go@v2.0", "dest.go")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if calledEndpoint != "repos/owner/repo/contents/file.go?ref=v2.0" {
-		t.Errorf("endpoint: got %q, want %q", calledEndpoint, "repos/owner/repo/contents/file.go?ref=v2.0")
+	want := "projects/owner%2Frepo/repository/files/file.go?ref=v2.0"
+	if calledEndpoint != want {
+		t.Errorf("endpoint: got %q, want %q", calledEndpoint, want)
 	}
 }
 
-func TestResolveGitHub_APIError(t *testing.T) {
+func TestResolveGitLab_APIError(t *testing.T) {
 	r := &SourceResolver{
-		RunGH: func(_ context.Context, args ...string) ([]byte, error) {
+		RunGlab: func(_ context.Context, args ...string) ([]byte, error) {
 			return nil, fmt.Errorf("API error: not found")
 		},
 	}
 
-	_, err := r.resolveGitHub(context.Background(), "github://owner/repo/missing.go", "dest.go")
+	_, err := r.resolveGitLab(context.Background(), "gitlab://owner/repo/missing.go@main", "dest.go")
 	if err == nil {
 		t.Fatal("expected error")
 	}
 }
 
-func TestResolveGitHubDir(t *testing.T) {
+func TestResolveGitLabDir(t *testing.T) {
 	fileContent := "package main"
 	encodedContent := base64.StdEncoding.EncodeToString([]byte(fileContent))
 
-	dirResp, _ := json.Marshal([]struct {
-		Name string `json:"name"`
-		Path string `json:"path"`
-		Type string `json:"type"`
-	}{
-		{Name: "main.go", Path: "src/main.go", Type: "file"},
-		{Name: "util.go", Path: "src/util.go", Type: "file"},
+	treeResp, _ := json.Marshal([]map[string]string{
+		{"path": "src/main.go", "type": "blob"},
+		{"path": "src/util.go", "type": "blob"},
 	})
-
-	fileResp, _ := json.Marshal(struct {
-		Content  string `json:"content"`
-		Encoding string `json:"encoding"`
-	}{
-		Content:  encodedContent,
-		Encoding: "base64",
-	})
+	fileResp, _ := json.Marshal(map[string]string{"content": encodedContent, "encoding": "base64"})
 
 	r := &SourceResolver{
-		RunGH: func(_ context.Context, args ...string) ([]byte, error) {
+		RunGlab: func(_ context.Context, args ...string) ([]byte, error) {
+			if strings.Contains(args[1], "/repository/tree") {
+				return treeResp, nil
+			}
 			return fileResp, nil
 		},
 	}
 
-	entries, err := r.resolveGitHubDir(context.Background(), dirResp, "owner", "repo", "src", "", "dest")
+	entries, err := r.resolveGitLabDir(context.Background(), "owner/repo", "src", "main", "dest")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -298,9 +247,13 @@ func TestResolveGitHubDir(t *testing.T) {
 	}
 }
 
-func TestResolveGitHubDir_InvalidJSON(t *testing.T) {
-	r := &SourceResolver{}
-	_, err := r.resolveGitHubDir(context.Background(), []byte("not json"), "o", "r", "p", "", "d")
+func TestResolveGitLabDir_InvalidJSON(t *testing.T) {
+	r := &SourceResolver{
+		RunGlab: func(_ context.Context, args ...string) ([]byte, error) {
+			return []byte("not json"), nil
+		},
+	}
+	_, err := r.resolveGitLabDir(context.Background(), "owner/repo", "p", "main", "d")
 	if err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
@@ -427,13 +380,13 @@ func TestResolveFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("github source without RunGH fails", func(t *testing.T) {
+	t.Run("gitlab source without RunGlab fails", func(t *testing.T) {
 		files := []FileEntry{
-			{Path: "dest.txt", Source: "github://owner/repo/file.txt"},
+			{Path: "dest.txt", Source: "gitlab://owner/repo/file.txt"},
 		}
 		_, err := r.ResolveFiles(context.Background(), files, dir)
 		if err == nil {
-			t.Fatal("expected error for github source without RunGH")
+			t.Fatal("expected error for gitlab source without RunGlab")
 		}
 	})
 

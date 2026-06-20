@@ -5,23 +5,26 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/babarot/gh-infra/internal/glab"
 )
 
-const githubScheme = "github://"
+const gitlabScheme = "gitlab://"
 
-// SourceResolver resolves file sources (local files, directories, GitHub URLs).
+// SourceResolver resolves file sources (local files, directories, GitLab URLs).
 type SourceResolver struct {
-	// RunGH executes a gh CLI command and returns stdout.
-	// Set by the caller to avoid importing the gh package.
-	RunGH func(ctx context.Context, args ...string) ([]byte, error)
+	// RunGlab executes a glab CLI command and returns stdout.
+	// Set by the caller to avoid importing the glab runner.
+	RunGlab func(ctx context.Context, args ...string) ([]byte, error)
 }
 
-// NewSourceResolver creates a SourceResolver that delegates gh CLI calls to the given function.
-func NewSourceResolver(runGH func(ctx context.Context, args ...string) ([]byte, error)) *SourceResolver {
-	return &SourceResolver{RunGH: runGH}
+// NewSourceResolver creates a SourceResolver that delegates glab CLI calls to the given function.
+func NewSourceResolver(runGlab func(ctx context.Context, args ...string) ([]byte, error)) *SourceResolver {
+	return &SourceResolver{RunGlab: runGlab}
 }
 
 // ResolveFiles expands source references in FileSet entries.
@@ -39,8 +42,8 @@ func (r *SourceResolver) ResolveFiles(ctx context.Context, files []FileEntry, ya
 			return nil, fmt.Errorf("resolve patches for %s: %w", entry.Path, err)
 		}
 
-		if strings.HasPrefix(entry.Source, githubScheme) {
-			entries, err := r.resolveGitHub(ctx, entry.Source, entry.Path)
+		if strings.HasPrefix(entry.Source, gitlabScheme) {
+			entries, err := r.resolveGitLab(ctx, entry.Source, entry.Path)
 			if err != nil {
 				return nil, fmt.Errorf("resolve %s: %w", entry.Source, err)
 			}
@@ -113,9 +116,12 @@ func resolveLocal(source, destPath, yamlDir string) ([]FileEntry, error) {
 	return []FileEntry{{Path: destPath, Content: string(content), OriginalSource: srcPath}}, nil
 }
 
-// parseGitHubSource parses "github://owner/repo/path@ref" into components.
-func parseGitHubSource(source string) (owner, repo, path, ref string, err error) {
-	s := strings.TrimPrefix(source, githubScheme)
+// parseGitLabSource parses "gitlab://namespace/project/path@ref" into
+// components. The first two path segments form the project (namespace/project);
+// everything after is the file or directory path. Nested groups are not
+// supported in source references.
+func parseGitLabSource(source string) (project, path, ref string, err error) {
+	s := strings.TrimPrefix(source, gitlabScheme)
 
 	// Split off @ref if present
 	ref = "" // default branch
@@ -126,23 +132,23 @@ func parseGitHubSource(source string) (owner, repo, path, ref string, err error)
 
 	parts := strings.SplitN(s, "/", 3)
 	if len(parts) < 2 {
-		return "", "", "", "", fmt.Errorf("invalid github source %q (expected github://owner/repo/path)", source)
+		return "", "", "", fmt.Errorf("invalid gitlab source %q (expected gitlab://namespace/project/path)", source)
 	}
-	owner = parts[0]
-	repo = parts[1]
+	project = parts[0] + "/" + parts[1]
 	if len(parts) == 3 {
 		path = parts[2]
 	}
-	return owner, repo, path, ref, nil
+	return project, path, ref, nil
 }
 
-// resolveGitHub fetches file(s) from a GitHub repository via Contents API.
-func (r *SourceResolver) resolveGitHub(ctx context.Context, source, destPath string) ([]FileEntry, error) {
-	if r.RunGH == nil {
-		return nil, fmt.Errorf("GitHub source %q requires gh CLI", source)
+// resolveGitLab fetches file(s) from a GitLab project via the repository files
+// and tree endpoints.
+func (r *SourceResolver) resolveGitLab(ctx context.Context, source, destPath string) ([]FileEntry, error) {
+	if r.RunGlab == nil {
+		return nil, fmt.Errorf("GitLab source %q requires glab CLI", source)
 	}
 
-	owner, repo, path, ref, err := parseGitHubSource(source)
+	project, path, ref, err := parseGitLabSource(source)
 	if err != nil {
 		return nil, err
 	}
@@ -150,85 +156,118 @@ func (r *SourceResolver) resolveGitHub(ctx context.Context, source, destPath str
 	isDir := strings.HasSuffix(path, "/")
 	path = strings.TrimSuffix(path, "/")
 
-	endpoint := fmt.Sprintf("repos/%s/%s/contents/%s", owner, repo, path)
-	if ref != "" {
-		endpoint += "?ref=" + ref
-	}
-
-	out, err := r.RunGH(ctx, "api", endpoint)
-	if err != nil {
-		return nil, fmt.Errorf("fetch %s/%s/%s: %w", owner, repo, path, err)
+	// The files and tree endpoints require an explicit ref.
+	if ref == "" {
+		ref, err = r.defaultBranch(ctx, project)
+		if err != nil {
+			return nil, fmt.Errorf("resolve default branch for %s: %w", project, err)
+		}
 	}
 
 	if isDir {
-		return r.resolveGitHubDir(ctx, out, owner, repo, path, ref, destPath)
+		return r.resolveGitLabDir(ctx, project, path, ref, destPath)
 	}
-	return r.resolveGitHubFile(out, destPath)
+	entry, err := r.fetchGitLabFile(ctx, project, path, ref, destPath)
+	if err != nil {
+		return nil, err
+	}
+	return []FileEntry{entry}, nil
 }
 
-// resolveGitHubFile parses a single file response from Contents API.
-func (r *SourceResolver) resolveGitHubFile(data []byte, destPath string) ([]FileEntry, error) {
+// defaultBranch returns the project's default branch.
+func (r *SourceResolver) defaultBranch(ctx context.Context, project string) (string, error) {
+	out, err := r.RunGlab(ctx, "api", "projects/"+glab.EncodePath(project))
+	if err != nil {
+		return "", err
+	}
+	var raw struct {
+		DefaultBranch string `json:"default_branch"`
+	}
+	if err := json.Unmarshal(out, &raw); err != nil {
+		return "", fmt.Errorf("parse project %s: %w", project, err)
+	}
+	if raw.DefaultBranch == "" {
+		return "", fmt.Errorf("project %s has no default branch", project)
+	}
+	return raw.DefaultBranch, nil
+}
+
+// fetchGitLabFile fetches and decodes a single file from the repository files endpoint.
+func (r *SourceResolver) fetchGitLabFile(ctx context.Context, project, path, ref, destPath string) (FileEntry, error) {
+	endpoint := fmt.Sprintf("projects/%s/repository/files/%s?ref=%s",
+		glab.EncodePath(project), glab.EncodePath(path), url.QueryEscape(ref))
+	out, err := r.RunGlab(ctx, "api", endpoint)
+	if err != nil {
+		return FileEntry{}, fmt.Errorf("fetch %s/%s: %w", project, path, err)
+	}
+	content, err := decodeGitLabFile(out)
+	if err != nil {
+		return FileEntry{}, err
+	}
+	return FileEntry{Path: destPath, Content: content}, nil
+}
+
+// decodeGitLabFile parses a single file response from the repository files
+// endpoint and returns its decoded content.
+func decodeGitLabFile(data []byte) (string, error) {
 	var file struct {
 		Content  string `json:"content"`
 		Encoding string `json:"encoding"`
 	}
 	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("parse file response: %w", err)
+		return "", fmt.Errorf("parse file response: %w", err)
 	}
 	content := file.Content
 	if file.Encoding == "base64" {
 		decoded, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(content, "\n", ""))
 		if err != nil {
-			return nil, fmt.Errorf("decode base64: %w", err)
+			return "", fmt.Errorf("decode base64: %w", err)
 		}
 		content = string(decoded)
 	}
-	return []FileEntry{{Path: destPath, Content: content}}, nil
+	return content, nil
 }
 
-// resolveGitHubDir lists a directory and fetches each file.
-func (r *SourceResolver) resolveGitHubDir(ctx context.Context, data []byte, owner, repo, dirPath, ref, destPrefix string) ([]FileEntry, error) {
-	var items []struct {
-		Name string `json:"name"`
-		Path string `json:"path"`
-		Type string `json:"type"` // "file" or "dir"
-	}
-	if err := json.Unmarshal(data, &items); err != nil {
-		return nil, fmt.Errorf("parse directory response: %w", err)
+// resolveGitLabDir lists a directory recursively via the tree endpoint and
+// fetches each file. The tree endpoint returns every nested blob in a flat
+// list, so no client-side recursion is needed; results are paginated manually
+// because `glab api --paginate` concatenates pages into invalid JSON.
+func (r *SourceResolver) resolveGitLabDir(ctx context.Context, project, dirPath, ref, destPrefix string) ([]FileEntry, error) {
+	var blobs []string
+	for page := 1; ; page++ {
+		endpoint := fmt.Sprintf("projects/%s/repository/tree?path=%s&ref=%s&recursive=true&per_page=100&page=%d",
+			glab.EncodePath(project), url.QueryEscape(dirPath), url.QueryEscape(ref), page)
+		out, err := r.RunGlab(ctx, "api", endpoint)
+		if err != nil {
+			return nil, fmt.Errorf("list %s/%s: %w", project, dirPath, err)
+		}
+
+		var items []struct {
+			Path string `json:"path"`
+			Type string `json:"type"` // "blob" or "tree"
+		}
+		if err := json.Unmarshal(out, &items); err != nil {
+			return nil, fmt.Errorf("parse directory response: %w", err)
+		}
+		for _, item := range items {
+			if item.Type == "blob" {
+				blobs = append(blobs, item.Path)
+			}
+		}
+		if len(items) < 100 {
+			break
+		}
 	}
 
 	var entries []FileEntry
-	for _, item := range items {
-		rel, _ := filepath.Rel(dirPath, item.Path)
+	for _, blob := range blobs {
+		rel, _ := filepath.Rel(dirPath, blob)
 		destPath := filepath.ToSlash(filepath.Join(destPrefix, rel))
-
-		if item.Type == "dir" {
-			// Recurse into subdirectory
-			subSource := fmt.Sprintf("%s%s/%s/%s/", githubScheme, owner, repo, item.Path)
-			if ref != "" {
-				subSource = fmt.Sprintf("%s%s/%s/%s/@%s", githubScheme, owner, repo, item.Path, ref)
-			}
-			subEntries, err := r.resolveGitHub(ctx, subSource, destPath)
-			if err != nil {
-				return nil, err
-			}
-			entries = append(entries, subEntries...)
-		} else {
-			// Fetch file content
-			endpoint := fmt.Sprintf("repos/%s/%s/contents/%s", owner, repo, item.Path)
-			if ref != "" {
-				endpoint += "?ref=" + ref
-			}
-			out, err := r.RunGH(ctx, "api", endpoint)
-			if err != nil {
-				return nil, fmt.Errorf("fetch %s: %w", item.Path, err)
-			}
-			fileEntries, err := r.resolveGitHubFile(out, destPath)
-			if err != nil {
-				return nil, err
-			}
-			entries = append(entries, fileEntries...)
+		entry, err := r.fetchGitLabFile(ctx, project, blob, ref, destPath)
+		if err != nil {
+			return nil, err
 		}
+		entries = append(entries, entry)
 	}
 	return entries, nil
 }
