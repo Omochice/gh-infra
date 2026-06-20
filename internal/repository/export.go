@@ -2,15 +2,16 @@ package repository
 
 import (
 	"context"
-	"sort"
 
 	"github.com/babarot/gh-infra/internal/manifest"
 )
 
-// ToManifest converts current state to a manifest Repository for export (import command).
-// If resolver is provided, numeric IDs are reverse-resolved to human-readable names.
-func ToManifest(ctx context.Context, r *CurrentState, resolver *manifest.Resolver) *manifest.Repository {
-	repo := &manifest.Repository{
+// ToManifest converts current state to a manifest Repository for export (import
+// command). Only the GitLab basic settings (description, visibility, archived,
+// topics) are emitted. The resolver parameter is retained for signature
+// compatibility and is currently unused.
+func ToManifest(_ context.Context, r *CurrentState, _ *manifest.Resolver) *manifest.Repository {
+	return &manifest.Repository{
 		APIVersion: manifest.APIVersion,
 		Kind:       manifest.KindRepository,
 		Metadata: manifest.RepositoryMetadata{
@@ -18,196 +19,10 @@ func ToManifest(ctx context.Context, r *CurrentState, resolver *manifest.Resolve
 			Owner: r.Owner,
 		},
 		Spec: manifest.RepositorySpec{
-			Description:         manifest.Ptr(r.Description),
-			Visibility:          manifest.Ptr(r.Visibility),
-			Archived:            manifest.Ptr(r.Archived),
-			Topics:              r.Topics,
-			ReleaseImmutability: manifest.Ptr(r.ReleaseImmutability),
-			Security: &manifest.Security{
-				VulnerabilityAlerts:           manifest.Ptr(r.Security.VulnerabilityAlerts),
-				AutomatedSecurityFixes:        manifest.Ptr(r.Security.AutomatedSecurityFixes),
-				PrivateVulnerabilityReporting: manifest.Ptr(r.Security.PrivateVulnerabilityReporting),
-			},
-			Features: exportFeatures(r),
-			MergeStrategy: &manifest.MergeStrategy{
-				AllowMergeCommit:         manifest.Ptr(r.MergeStrategy.AllowMergeCommit),
-				AllowSquashMerge:         manifest.Ptr(r.MergeStrategy.AllowSquashMerge),
-				AllowRebaseMerge:         manifest.Ptr(r.MergeStrategy.AllowRebaseMerge),
-				AllowAutoMerge:           manifest.Ptr(r.MergeStrategy.AllowAutoMerge),
-				AutoDeleteHeadBranches:   manifest.Ptr(r.MergeStrategy.AutoDeleteHeadBranches),
-				MergeCommitTitle:         manifest.Ptr(r.MergeStrategy.MergeCommitTitle),
-				MergeCommitMessage:       manifest.Ptr(r.MergeStrategy.MergeCommitMessage),
-				SquashMergeCommitTitle:   manifest.Ptr(r.MergeStrategy.SquashMergeCommitTitle),
-				SquashMergeCommitMessage: manifest.Ptr(r.MergeStrategy.SquashMergeCommitMessage),
-			},
+			Description: manifest.Ptr(r.Description),
+			Visibility:  manifest.Ptr(r.Visibility),
+			Archived:    manifest.Ptr(r.Archived),
+			Topics:      r.Topics,
 		},
-	}
-
-	if r.Homepage != "" {
-		repo.Spec.Homepage = manifest.Ptr(r.Homepage)
-	}
-
-	for _, bp := range r.BranchProtection {
-		mbp := manifest.BranchProtection{
-			Pattern:                 bp.Pattern,
-			RequiredReviews:         manifest.Ptr(bp.RequiredReviews),
-			DismissStaleReviews:     manifest.Ptr(bp.DismissStaleReviews),
-			RequireCodeOwnerReviews: manifest.Ptr(bp.RequireCodeOwnerReviews),
-			EnforceAdmins:           manifest.Ptr(bp.EnforceAdmins),
-			AllowForcePushes:        manifest.Ptr(bp.AllowForcePushes),
-			AllowDeletions:          manifest.Ptr(bp.AllowDeletions),
-		}
-		if bp.RequireStatusChecks != nil {
-			mbp.RequireStatusChecks = &manifest.StatusChecks{
-				Strict:   bp.RequireStatusChecks.Strict,
-				Contexts: bp.RequireStatusChecks.Contexts,
-			}
-		}
-		repo.Spec.BranchProtection = append(repo.Spec.BranchProtection, mbp)
-	}
-
-	for _, rs := range r.Rulesets {
-		mrs := manifest.Ruleset{
-			Name:        rs.Name,
-			Target:      manifest.Ptr(rs.Target),
-			Enforcement: manifest.Ptr(rs.Enforcement),
-			Rules: manifest.RulesetRules{
-				NonFastForward:        manifest.Ptr(rs.Rules.NonFastForward),
-				Deletion:              manifest.Ptr(rs.Rules.Deletion),
-				Creation:              manifest.Ptr(rs.Rules.Creation),
-				RequiredLinearHistory: manifest.Ptr(rs.Rules.RequiredLinearHistory),
-				RequiredSignatures:    manifest.Ptr(rs.Rules.RequiredSignatures),
-			},
-		}
-		for _, ba := range rs.BypassActors {
-			if resolver != nil {
-				mrs.BypassActors = append(mrs.BypassActors, resolver.ReverseBypassActor(ctx, ba.ActorID, ba.ActorType, ba.BypassMode, r.Name))
-			} else {
-				// Fallback: use role name for known IDs, raw format otherwise
-				mrs.BypassActors = append(mrs.BypassActors, manifest.RulesetBypassActor{
-					Role:       manifest.RoleNameFromID(ba.ActorID, ba.ActorType),
-					BypassMode: ba.BypassMode,
-				})
-			}
-		}
-		if rs.Conditions != nil && rs.Conditions.RefName != nil {
-			mrs.Conditions = &manifest.RulesetConditions{
-				RefName: &manifest.RulesetRefCondition{
-					Include: rs.Conditions.RefName.Include,
-					Exclude: rs.Conditions.RefName.Exclude,
-				},
-			}
-		}
-		if rs.Rules.PullRequest != nil {
-			mrs.Rules.PullRequest = &manifest.RulesetPullRequest{
-				RequiredApprovingReviewCount:   manifest.Ptr(rs.Rules.PullRequest.RequiredApprovingReviewCount),
-				DismissStaleReviewsOnPush:      manifest.Ptr(rs.Rules.PullRequest.DismissStaleReviewsOnPush),
-				RequireCodeOwnerReview:         manifest.Ptr(rs.Rules.PullRequest.RequireCodeOwnerReview),
-				RequireLastPushApproval:        manifest.Ptr(rs.Rules.PullRequest.RequireLastPushApproval),
-				RequiredReviewThreadResolution: manifest.Ptr(rs.Rules.PullRequest.RequiredReviewThreadResolution),
-			}
-		}
-		if rs.Rules.RequiredStatusChecks != nil {
-			sc := &manifest.RulesetStatusChecks{
-				StrictRequiredStatusChecksPolicy: manifest.Ptr(rs.Rules.RequiredStatusChecks.StrictRequiredStatusChecksPolicy),
-			}
-			for _, c := range rs.Rules.RequiredStatusChecks.Contexts {
-				if resolver != nil {
-					sc.Contexts = append(sc.Contexts, resolver.ReverseStatusCheck(ctx, c.Context, c.IntegrationID, r.Name))
-				} else {
-					sc.Contexts = append(sc.Contexts, manifest.RulesetStatusCheck{Context: c.Context})
-				}
-			}
-			mrs.Rules.RequiredStatusChecks = sc
-		}
-		repo.Spec.Rulesets = append(repo.Spec.Rulesets, mrs)
-	}
-
-	varNames := make([]string, 0, len(r.Variables))
-	for name := range r.Variables {
-		varNames = append(varNames, name)
-	}
-	sort.Strings(varNames)
-	for _, name := range varNames {
-		repo.Spec.Variables = append(repo.Spec.Variables, manifest.Variable{
-			Name:  name,
-			Value: r.Variables[name],
-		})
-	}
-
-	labelNames := make([]string, 0, len(r.Labels))
-	for name := range r.Labels {
-		labelNames = append(labelNames, name)
-	}
-	sort.Strings(labelNames)
-	for _, name := range labelNames {
-		label := r.Labels[name]
-		repo.Spec.Labels = append(repo.Spec.Labels, manifest.Label{
-			Name:        label.Name,
-			Description: label.Description,
-			Color:       label.Color,
-		})
-	}
-
-	msNames := make([]string, 0, len(r.Milestones))
-	for title := range r.Milestones {
-		msNames = append(msNames, title)
-	}
-	sort.Strings(msNames)
-	for _, title := range msNames {
-		ms := r.Milestones[title]
-		m := manifest.Milestone{
-			Title:       ms.Title,
-			Description: ms.Description,
-			State:       manifest.Ptr(ms.State),
-		}
-		if ms.DueOn != "" {
-			m.DueOn = manifest.Ptr(ms.DueOn)
-		}
-		repo.Spec.Milestones = append(repo.Spec.Milestones, m)
-	}
-
-	// Actions
-	if r.Actions.Enabled || r.Actions.AllowedActions != "" || r.Actions.SHAPinningRequired {
-		actions := &manifest.Actions{
-			Enabled:                manifest.Ptr(r.Actions.Enabled),
-			SHAPinningRequired:     manifest.Ptr(r.Actions.SHAPinningRequired),
-			CanApprovePullRequests: manifest.Ptr(r.Actions.CanApprovePullRequests),
-		}
-		if r.Actions.AllowedActions != "" {
-			actions.AllowedActions = manifest.Ptr(r.Actions.AllowedActions)
-		}
-		if r.Actions.WorkflowPermissions != "" {
-			actions.WorkflowPermissions = manifest.Ptr(r.Actions.WorkflowPermissions)
-		}
-		if r.Actions.SelectedActions != nil {
-			actions.SelectedActions = &manifest.SelectedActions{
-				GithubOwnedAllowed: manifest.Ptr(r.Actions.SelectedActions.GithubOwnedAllowed),
-				VerifiedAllowed:    manifest.Ptr(r.Actions.SelectedActions.VerifiedAllowed),
-				PatternsAllowed:    r.Actions.SelectedActions.PatternsAllowed,
-			}
-		}
-		if r.Actions.ForkPRApproval != "" {
-			actions.ForkPRApproval = manifest.Ptr(r.Actions.ForkPRApproval)
-		}
-		repo.Spec.Actions = actions
-	}
-
-	return repo
-}
-
-func exportFeatures(r *CurrentState) *manifest.Features {
-	pr := &manifest.PullRequests{
-		Enabled: manifest.Ptr(r.Features.PullRequests),
-	}
-	if r.Features.PullRequestCreation != "" && r.Features.PullRequestCreation != manifest.PullRequestCreationAll {
-		pr.Creation = manifest.Ptr(r.Features.PullRequestCreation)
-	}
-	return &manifest.Features{
-		Issues:       manifest.Ptr(r.Features.Issues),
-		Projects:     manifest.Ptr(r.Features.Projects),
-		Wiki:         manifest.Ptr(r.Features.Wiki),
-		Discussions:  manifest.Ptr(r.Features.Discussions),
-		PullRequests: pr,
 	}
 }
