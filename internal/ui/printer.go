@@ -356,13 +356,13 @@ func formatDiffStat(added, removed int) string {
 	return " " + strings.Join(parts, " ")
 }
 
-// repoStyle returns a bold style with an OSC 8 hyperlink to the GitHub repo.
+// repoStyle returns a bold style with an OSC 8 hyperlink to the GitLab project.
 // If name does not contain a slash, returns plain Bold.
 func repoStyle(name string) lipgloss.Style {
 	if !strings.Contains(name, "/") {
 		return Bold
 	}
-	return Bold.Hyperlink("https://github.com/" + name)
+	return Bold.Hyperlink("https://gitlab.com/" + name)
 }
 
 func renderIcon(icon string) string {

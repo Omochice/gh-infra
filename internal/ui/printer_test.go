@@ -459,7 +459,7 @@ func TestRepoStyle(t *testing.T) {
 	t.Run("owner/repo includes hyperlink URL", func(t *testing.T) {
 		s := repoStyle("babarot/gh-test")
 		link, _ := s.GetHyperlink()
-		if link != "https://github.com/babarot/gh-test" {
+		if link != "https://gitlab.com/babarot/gh-test" {
 			t.Errorf("expected hyperlink URL, got %q", link)
 		}
 	})

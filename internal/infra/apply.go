@@ -18,14 +18,14 @@ type ApplyOptions struct {
 	Stream bool // true = stream output mode instead of spinner
 }
 
-// Apply executes planned changes against GitHub.
+// Apply executes planned changes against GitLab.
 func Apply(result *PlanResult, opts ApplyOptions) error {
 	eng := result.engine
 	p := eng.printer
 
 	ctx := context.Background()
 
-	p.Phase("Applying changes to GitHub API ...")
+	p.Phase("Applying changes to GitLab API ...")
 	p.BlankLine()
 
 	totalSucceeded := 0

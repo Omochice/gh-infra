@@ -20,7 +20,7 @@ func newPlanCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "plan [path...]",
-		Short: "Show changes between desired state and current GitHub state",
+		Short: "Show changes between desired state and current GitLab state",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runPlan(args, planCommandOptions{
 				FilterRepo:    repo,

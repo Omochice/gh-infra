@@ -100,7 +100,7 @@ func Plan(opts PlanOptions) (*PlanResult, error) {
 		displayPaths[i] = tildePath(path)
 	}
 	p.Phase(fmt.Sprintf("Reading desired state from %s ...", strings.Join(displayPaths, ", ")))
-	p.Phase("Fetching current state from GitHub API ...")
+	p.Phase("Fetching current state from GitLab API ...")
 	p.BlankLine()
 
 	// Collect all target names and start a single spinner display.

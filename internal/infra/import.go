@@ -33,7 +33,7 @@ func Import(args []string) error {
 	if len(targets) != 1 {
 		label = "repositories"
 	}
-	p.Phase(fmt.Sprintf("Fetching current state of %d %s from GitHub API ...", len(targets), label))
+	p.Phase(fmt.Sprintf("Fetching current state of %d %s from GitLab API ...", len(targets), label))
 	p.BlankLine()
 
 	// Start spinner display
@@ -66,8 +66,8 @@ func Import(args []string) error {
 			return fetchResult{err: err}
 		}
 		if current.IsNew {
-			tracker.Error(fullName, fmt.Errorf("repository not found on GitHub"))
-			return fetchResult{err: fmt.Errorf("repository %s not found on GitHub", fullName)}
+			tracker.Error(fullName, fmt.Errorf("project not found on GitLab"))
+			return fetchResult{err: fmt.Errorf("project %s not found on GitLab", fullName)}
 		}
 		m := repository.ToManifest(ctx, current, resolver)
 		data, err := goyaml.Marshal(m)

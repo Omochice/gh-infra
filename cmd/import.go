@@ -14,11 +14,11 @@ func newImportCmd() *cobra.Command {
 	var intoPath string
 
 	cmd := &cobra.Command{
-		Use:   "import <owner/repo> [owner/repo ...]",
-		Short: "Export existing repository settings as YAML",
-		Long: "Fetch current GitHub repository settings and output them as gh-infra YAML.\n" +
-			"With --into, pull GitHub state back into existing local manifests.\n" +
-			"When --into is used without specifying repositories, all repositories\n" +
+		Use:   "import <owner/project> [owner/project ...]",
+		Short: "Export existing project settings as YAML",
+		Long: "Fetch current GitLab project settings and output them as gh-infra YAML.\n" +
+			"With --into, pull GitLab state back into existing local manifests.\n" +
+			"When --into is used without specifying projects, all projects\n" +
 			"defined in the manifests are targeted.",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -33,7 +33,7 @@ func newImportCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&intoPath, "into", "",
-		"Pull GitHub state into existing local manifests (dir or file path)")
+		"Pull GitLab state into existing local manifests (dir or file path)")
 
 	return cmd
 }

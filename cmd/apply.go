@@ -21,7 +21,7 @@ func newApplyCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "apply [path...]",
-		Short: "Apply desired state to GitHub",
+		Short: "Apply desired state to GitLab",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runApply(args, applyCommandOptions{
 				FilterRepo:    repo,

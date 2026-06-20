@@ -141,7 +141,7 @@ func (d *ImportDiff) Write() error {
 	return importer.Write(d.Plan)
 }
 
-// ImportInto parses manifests, matches targets, fetches GitHub state,
+// ImportInto parses manifests, matches targets, fetches GitLab state,
 // compares it against local manifests, and prints the diff to the terminal.
 // The returned ImportDiff provides methods for diff viewing, skip selection, and writing.
 func ImportInto(args []string, into string) (*ImportDiff, error) {
@@ -194,7 +194,7 @@ func ImportInto(args []string, into string) (*ImportDiff, error) {
 	}
 
 	printer.Phase(fmt.Sprintf("Reading desired state from %s ...", tildePath(into)))
-	printer.Phase("Fetching current state from GitHub API ...")
+	printer.Phase("Fetching current state from GitLab API ...")
 	printer.BlankLine()
 
 	tracker := ui.RunRefresh(tasks)
