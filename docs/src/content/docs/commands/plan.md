@@ -4,7 +4,7 @@ sidebar:
   order: 2
 ---
 
-Show diff between YAML and current GitHub state. No mutations are made.
+Show diff between YAML and current GitLab state. No mutations are made.
 
 ```bash
 gh infra plan [path...]
@@ -29,7 +29,7 @@ YAML files that are not gh-infra manifests are silently skipped. Use `--fail-on-
 
 | Flag | Description |
 |------|-------------|
-| `-r, --repo <owner/repo>` | Target a specific repository |
+| `-r, --repo <owner/repo>` | Target a specific project |
 | `--ci` | Exit with code 1 if changes detected (useful for CI drift detection) |
 | `--fail-on-unknown` | Error on YAML files with unknown Kind (default: silently skip) |
 
@@ -45,7 +45,7 @@ gh infra plan ./repos/ ./files/
 # Plan a single file
 gh infra plan ./repos/my-cli.yaml
 
-# Plan a specific repository
+# Plan a specific project
 gh infra plan ./repos/ --repo babarot/my-cli
 
 # CI drift detection

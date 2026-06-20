@@ -5,7 +5,7 @@ sidebar:
   order: 0
 ---
 
-`File` manages **files** in a **single** repository — CODEOWNERS, LICENSE, CI workflows, security policies, and any other files you want to keep in a declared state.
+`File` manages **files** in a **single** project — CODEOWNERS, LICENSE, CI workflows, security policies, and any other files you want to keep in a declared state.
 
 :::tip[Example]
 ```yaml
@@ -18,23 +18,23 @@ metadata:
 spec:
   files:
     # Inline content
-    - path: .github/CODEOWNERS
+    - path: CODEOWNERS
       content: |
         * @babarot
 
-    # Inline content with templating (<% %> expanded per repo)
+    # Inline content with templating (<% %> expanded per project)
     - path: go.mod
       content: |
-        module github.com/<% .Repo.FullName %>
+        module gitlab.com/<% .Repo.FullName %>
         go 1.24.0
 
     # From local file
     - path: LICENSE
       source: ./templates/LICENSE
 
-    # From GitHub repository
-    - path: .github/workflows/ci.yml
-      source: github://babarot/shared-config/workflows/ci.yml
+    # From GitLab project
+    - path: ci/build.yml
+      source: gitlab://babarot/shared-config/ci/build.yml
 
   via: push                               # push | pull_request
   commit_message: "ci: sync managed files"
@@ -49,11 +49,11 @@ spec:
 
 ```yaml
 metadata:
-  owner: babarot    # GitHub owner or organization
-  name: my-cli        # Repository name
+  owner: babarot    # GitLab namespace (user or group)
+  name: my-cli        # Project name
 ```
 
-The combination of `owner` and `name` identifies the target repository (`babarot/my-cli`).
+The combination of `owner` and `name` identifies the target project (`babarot/my-cli`). For projects under a nested group, use the full group path as `owner`.
 
 ## Spec
 
@@ -64,20 +64,20 @@ The combination of `owner` and `name` identifies the target repository (`babarot
 | `files[].reconcile` | `additive` | Per-entry reconcile mode: `additive` (add/update), `authoritative` (add/update/delete), or `create_only` (create if missing, never update) — see [Reconcile](./reconcile/). |
 | `via` | `push` | Delivery method: `push` or `pull_request` — see [Delivery Method](./delivery/). |
 | `commit_message` | auto | Custom commit message |
-| `branch` | auto | Branch name for `pull_request` mode |
-| `pr_title` | `commit_message` | Custom PR title (`pull_request` only) |
-| `pr_body` | auto | Custom PR body (`pull_request` only) |
+| `branch` | auto | Source branch name for `pull_request` mode |
+| `pr_title` | `commit_message` | Custom merge request title (`pull_request` only) |
+| `pr_body` | auto | Custom merge request description (`pull_request` only) |
 
 File content supports `<% %>` template syntax for per-repo customization — see [Templating](./templating/).
 
 ## When to Use
 
-Use `File` when you want to manage files in one repo's YAML file. This is the simplest file management resource and the starting point for most users.
+Use `File` when you want to manage files in one project's YAML file. This is the simplest file management resource and the starting point for most users.
 
 It works best when:
 
-- **Each repo has its own distinct files** — different CODEOWNERS, different CI workflows, different licenses.
-- **You want per-repo change tracking** — each file maps to one repo, so `git blame` tells you exactly who changed what and when.
-- **You're managing files in a small number of repos** — for 1–5 repos, separate files are easy to maintain.
+- **Each project has its own distinct files** — different CODEOWNERS, different CI workflows, different licenses.
+- **You want per-project change tracking** — each file maps to one project, so `git blame` tells you exactly who changed what and when.
+- **You're managing files in a small number of projects** — for 1–5 projects, separate files are easy to maintain.
 
-If you find yourself copying the same files across many repos, consider [FileSet](../fileset/) instead.
+If you find yourself copying the same files across many projects, consider [FileSet](../fileset/) instead.

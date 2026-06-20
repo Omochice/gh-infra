@@ -6,43 +6,26 @@
 apiVersion: gh-infra/v1
 kind: RepositorySet
 metadata:
-  owner: my-org
+  owner: my-group
 defaults:
-  reconcile:
-    rulesets: authoritative
-    labels: additive
   spec:
-    visibility: public
-    features:
-      wiki: false
-    rulesets:
-      - name: protect-main
+    visibility: internal
+    topics: [shared]
 repositories:
   - name: repo-a
     spec:
       description: "Repo A"
   - name: repo-b
-    reconcile:
-      rulesets: additive
+    spec:
+      visibility: private
+      topics: [go, api]
 ```
 
 ## Merge Rules
 
-- Scalars: replaced
-- Simple lists: replaced entirely
-- Keyed collections: merged by key
-- Maps: merged by key
-- Reconcile: merged by collection (per-repo overrides individual collections without resetting others)
+Only four basic settings are managed: `description`, `visibility`, `archived`, and `topics`.
 
-Examples:
-
-- `visibility`: scalar replace
-- `reconcile.labels`, `reconcile.rulesets`, `reconcile.branch_protection`: merged by collection
-- `topics`, `secrets`, `variables`: list replace
-- `labels`, `branch_protection`, `rulesets`: merged by key
-- `features`, `merge_strategy`, `actions`: map merge by key (individual fields like `enabled`, `allowed_actions` are independently overridable)
-- `features.pull_requests`: map merge by key (`enabled` and `creation` are independently overridable)
-- `actions.selected_actions`: map merge by key
-- `actions.selected_actions.patterns_allowed`: list replace
+- `description`, `visibility`, `archived`: scalars, replaced by per-project value
+- `topics`: list, replaced entirely (not merged)
 
 If a repo entry omits a field, the default value remains active.

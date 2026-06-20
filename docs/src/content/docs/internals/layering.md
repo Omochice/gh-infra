@@ -18,7 +18,7 @@ At a high level, gh-infra is split into:
   - `internal/infra`
   - `cmd`
 - **Infrastructure / utility**
-  - `internal/gh`
+  - `internal/glab`
   - `internal/manifest`
   - `internal/yamledit`
   - `internal/parallel`
@@ -36,15 +36,15 @@ flowchart TD
     infra --> importer[internal/importer]
     infra --> ui[internal/ui]
 
-    repository --> gh[internal/gh]
+    repository --> glab[internal/glab]
     repository --> manifest[internal/manifest]
     repository --> parallel[internal/parallel]
 
-    fileset --> gh
+    fileset --> glab
     fileset --> manifest
     fileset --> parallel
 
-    importer --> gh
+    importer --> glab
     importer --> manifest
     importer --> repository
     importer --> fileset
@@ -58,7 +58,7 @@ Or in words:
 - `cmd` and `infra` wire the application together
 - `repository`, `fileset`, and `importer` contain feature logic
 - `ui` handles terminal rendering and interaction
-- lower-level helpers such as `gh`, `manifest`, and `yamledit` support the feature packages
+- lower-level helpers such as `glab`, `manifest`, and `yamledit` support the feature packages
 
 ## Key Rule
 
@@ -114,7 +114,7 @@ Those belong in `ui` or in `infra`, which coordinates the full command flow.
 
 When adding a new feature, prefer these boundaries:
 
-- Put GitHub/resource logic in `repository`, `fileset`, or `importer`
+- Put GitLab/resource logic in `repository`, `fileset`, or `importer`
 - Put terminal rendering and key handling in `ui`
 - Put command/session coordination in `infra`
 - Put shared low-level helpers in focused utility packages such as `yamledit` or `parallel`

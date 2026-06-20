@@ -1,7 +1,7 @@
 ---
 name: import-into
 description: >
-  Use when pulling live GitHub state back into existing gh-infra manifests with
+  Use when pulling live GitLab state back into existing gh-infra manifests with
   `gh infra import --into`, especially for write/patch/skip decisions, shared
   file sources, template-backed files, and import safety rules.
 ---
@@ -12,7 +12,7 @@ Use this skill for `gh infra import --into=...`.
 
 This workflow is different from normal `import`, `plan`, and `apply`:
 
-- it updates local manifests from live GitHub state
+- it updates local manifests from live GitLab state
 - it may rewrite YAML, local source files, or manifest patches
 - it has file-level write modes and skip safety rules
 
@@ -20,16 +20,16 @@ This workflow is different from normal `import`, `plan`, and `apply`:
 
 Use this skill when the user wants to:
 
-- pull GitHub state back into existing manifests
-- reconcile drift from GitHub UI into local YAML
+- pull GitLab state back into existing manifests
+- reconcile drift from the GitLab UI into local YAML
 - decide between `write`, `patch`, and `skip`
 - understand why a file was skipped during import
-- update shared templates safely after repository-side drift
+- update shared templates safely after project-side drift
 
 ## Command
 
 ```bash
-gh infra import <owner/repo> [owner/repo ...] --into=<path>
+gh infra import <namespace/project> [namespace/project ...] --into=<path>
 ```
 
 `<path>` may be a file or a directory of manifests.
@@ -37,8 +37,8 @@ gh infra import <owner/repo> [owner/repo ...] --into=<path>
 ## How It Works
 
 1. Parse local manifests
-2. Match target repositories against `Repository`, `RepositorySet`, and `FileSet`
-3. Fetch live state from GitHub
+2. Match target projects against `Repository`, `RepositorySet`, and `FileSet`
+3. Fetch live state from GitLab (project basic settings and file content)
 4. Diff local vs remote
 5. Show plan output
 6. For file changes, open the interactive diff viewer
@@ -67,7 +67,7 @@ There are two skip modes:
 
 Hard-skip cases include:
 
-- `github://` sources
+- `gitlab://` sources
 - template-backed files whose placeholders cannot be reverse-mapped safely
 
 ## Template-Backed Files
@@ -75,7 +75,7 @@ Hard-skip cases include:
 For templates such as `<% .Repo.Name %>` and `<% .Repo.FullName %>`, gh-infra compares:
 
 1. rendered local template
-2. remote GitHub file
+2. remote GitLab file
 
 It then tries to reconstruct updated local template source while preserving placeholders.
 
@@ -83,15 +83,14 @@ Use `write` only when you want to update the underlying shared source. Use `patc
 
 ## What Gets Updated
 
-- repository settings: patched into YAML
+- project basic settings (`description`, `visibility`, `archived`, `topics`): patched into YAML
 - inline file content: written back into the manifest
 - local `source: ./...` files: written back to the source file
 - shared local source files: often better stored as patches
 
 ## What Does Not Get Imported
 
-- secrets: GitHub does not return secret values
-- `github://` sources: no local write target
+- `gitlab://` sources: no local write target
 - template-backed files that cannot be reverse-mapped safely
 
 ## Read Next

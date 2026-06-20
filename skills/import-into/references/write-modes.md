@@ -2,7 +2,7 @@
 
 ## `write`
 
-Use when the local source of truth should move to match GitHub.
+Use when the local source of truth should move to match GitLab.
 
 - inline content: rewrite the YAML content block
 - local source file: rewrite that local file
@@ -27,4 +27,4 @@ Use when:
 
 ## Practical Rule
 
-If changing the shared source would unintentionally affect other repositories, prefer `patch`.
+If changing the shared source would unintentionally affect other projects, prefer `patch`.

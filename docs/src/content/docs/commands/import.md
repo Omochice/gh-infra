@@ -4,7 +4,7 @@ sidebar:
   order: 0
 ---
 
-Export existing repository settings as YAML. Useful for bootstrapping gh-infra configuration from an existing repository.
+Export existing project basic settings as YAML. Useful for bootstrapping gh-infra configuration from an existing GitLab project. It fetches the current project basic settings (and file content via the GitLab files API) and emits clean YAML.
 
 ```bash
 gh infra import <owner/repo> [owner/repo ...]
@@ -14,16 +14,16 @@ gh infra import <owner/repo> [owner/repo ...]
 
 | Argument | Example | Behavior |
 |----------|---------|----------|
-| `<owner/repo>` | `gh infra import babarot/my-project` | Import that repository |
-| Multiple repos | `gh infra import babarot/my-project babarot/my-cli` | Import each repository |
+| `<owner/repo>` | `gh infra import babarot/my-project` | Import that project |
+| Multiple projects | `gh infra import babarot/my-project babarot/my-cli` | Import each project |
 
-When using `--into`, arguments are optional. If omitted, all repositories defined in the manifests are targeted.
+When using `--into`, arguments are optional. If omitted, all projects defined in the manifests are targeted.
 
 ## Flags
 
 | Flag | Description |
 |------|-------------|
-| `--into <path>` | Pull GitHub state into existing local manifests (directory or file path) |
+| `--into <path>` | Pull GitLab state into existing local manifests (directory or file path) |
 
 ## Examples
 
@@ -31,43 +31,43 @@ When using `--into`, arguments are optional. If omitted, all repositories define
 # Import and save to a file
 gh infra import babarot/my-project > repos/my-project.yaml
 
-# Import multiple repositories
+# Import multiple projects
 gh infra import babarot/my-project babarot/my-cli
 
 # Import and review
 gh infra import babarot/my-project
 
-# Pull GitHub state into existing manifests (specific repo)
+# Pull GitLab state into existing manifests (specific project)
 gh infra import babarot/my-project --into=repos/my-project.yaml
 
-# Pull GitHub state for all repos defined in manifests
+# Pull GitLab state for all projects defined in manifests
 gh infra import --into=repos/
 ```
 
-The output is a complete `Repository` YAML manifest reflecting the current state of the repository on GitHub.
+The output is a `Repository` YAML manifest reflecting the current basic settings of the project on GitLab.
 
-## `--into`: Pull GitHub State into Local Manifests
+## `--into`: Pull GitLab State into Local Manifests
 
-With `--into`, import works in the reverse direction of `plan`/`apply`: it fetches the current GitHub state and updates your existing local YAML manifests to match.
+With `--into`, import works in the reverse direction of `plan`/`apply`: it fetches the current GitLab state and updates your existing local YAML manifests to match.
 
 ```bash
-# Import specific repos into manifests
+# Import specific projects into manifests
 gh infra import <owner/repo> [owner/repo ...] --into=<path>
 
-# Import all repos defined in manifests
+# Import all projects defined in manifests
 gh infra import --into=<path>
 ```
 
 The path can be a single YAML file or a directory containing manifests.
 
-When no `owner/repo` arguments are given, all repositories defined in the manifests (from Repository, RepositorySet, and FileSet resources) are targeted automatically.
+When no `owner/repo` arguments are given, all projects defined in the manifests (from Repository, RepositorySet, and FileSet resources) are targeted automatically.
 
 ### How It Works
 
 1. **Parse** local manifests at the given path
-2. **Match** targets to resources in the manifests — either from arguments or all repos in manifests when no arguments are given
-3. **Fetch** the current state from GitHub (in parallel)
-4. **Diff** local vs GitHub, field by field
+2. **Match** targets to resources in the manifests — either from arguments or all projects in manifests when no arguments are given
+3. **Fetch** the current state from GitLab (in parallel)
+4. **Diff** local vs GitLab, field by field
 5. **Display** the plan (repo setting changes + file changes with diff stats)
 6. **Confirm** with interactive diff viewer (for file changes) or simple prompt (repo-only changes)
 7. **Write** approved changes to local files
@@ -75,16 +75,16 @@ When no `owner/repo` arguments are given, all repositories defined in the manife
 ### Examples
 
 ```bash
-# Pull GitHub state for all repos defined in manifests
+# Pull GitLab state for all projects defined in manifests
 gh infra import --into=repos/
 
-# Pull GitHub state into a specific manifest file
+# Pull GitLab state into a specific manifest file
 gh infra import babarot/my-project --into=repos/my-project.yaml
 
 # Pull from a directory of manifests
 gh infra import babarot/my-project --into=repos/
 
-# Import multiple repositories at once
+# Import multiple projects at once
 gh infra import babarot/my-project babarot/my-cli --into=repos/
 ```
 
@@ -105,7 +105,7 @@ Press `d` to open a full-screen diff viewer for file-level changes:
 | `d`/`u` | Scroll diff pane |
 | `q`/`Esc` | Return to confirmation |
 
-Repository setting changes (description, visibility, features, etc.) are shown in the terminal plan output, not in the diff viewer.
+Project basic setting changes (description, visibility, archived, topics) are shown in the terminal plan output, not in the diff viewer.
 
 ### `write` / `patch` / `skip`
 
@@ -130,7 +130,7 @@ The default action depends on the file shape:
 | Existing `patches:` entry | `patch` | `write`, `patch`, `skip` |
 | Simple `<% .Repo.* %>` substitutions | `write`/`patch`/`skip` based on file shape | shown in viewer |
 | Files whose remote content cannot be safely written back to the template | skipped in plan | not shown in viewer |
-| `github://` source | skipped in plan | not shown in viewer |
+| `gitlab://` source | skipped in plan | not shown in viewer |
 
 This is especially useful for shared source files:
 
@@ -160,24 +160,24 @@ These two skip modes mean very different things:
 In practice:
 
 - `reconcile: create_only` files are usually **default skip**
-- `github://` sources are always **hard skip**
+- `gitlab://` sources are always **hard skip**
 - template-backed files may be either:
   - importable, if gh-infra can preserve placeholders and safely apply only the literal drift
   - hard-skipped, if the remote file can no longer be mapped back to the original template without risk
 
 ### Template-Backed Files
 
-For files containing gh-infra template placeholders such as `<% .Repo.Name %>` or `<% .Repo.FullName %>`, import does **not** compare the raw template source directly against the GitHub file.
+For files containing gh-infra template placeholders such as `<% .Repo.Name %>` or `<% .Repo.FullName %>`, import does **not** compare the raw template source directly against the GitLab file.
 
 Instead, gh-infra:
 
-1. renders the local template for the target repository
-2. compares that rendered content with the GitHub file
+1. renders the local template for the target project
+2. compares that rendered content with the GitLab file
 3. tries to reconstruct updated template source while preserving the original placeholders
 
 This means simple cases can be imported safely. For example:
 
-- `module github.com/<% .Repo.FullName %>` can stay templated while nearby literal lines such as `go 1.26.1` are updated
+- `module gitlab.com/<% .Repo.FullName %>` can stay templated while nearby literal lines such as `go 1.26.1` are updated
 - `/<% .Repo.Name %>` can still be preserved if only the surrounding punctuation changes in a safe way
 
 However, gh-infra hard-skips a template-backed file when the remote file no longer has a structure that can be safely mapped back to the original template. Typical examples are:
@@ -197,19 +197,18 @@ For implementation details and exact safety rules, see [Import Into Manifests](.
 
 | Resource | Behavior |
 |----------|----------|
-| Repository settings | Field-by-field comparison and YAML patch |
+| Project basic settings | Field-by-field comparison and YAML patch |
 | RepositorySet entries | Minimal override reconstruction (preserves defaults/override separation) |
-| Files with local source (`source: ./path`) | Local file overwritten with GitHub content |
+| Files with local source (`source: ./path`) | Local file overwritten with GitLab content |
 | Files with inline content (`content: \|`) | YAML content block updated in-place |
-| Files with `reconcile: create_only` | Imported (updates the local master template for future repos) |
+| Files with `reconcile: create_only` | Imported (updates the local master template for future projects) |
 
 ### What Gets Skipped
 
 | Source | Reason |
 |--------|--------|
 | Files whose remote content cannot be safely written back to the template | The remote content cannot be mapped back to the original template source without risking an incorrect rewrite |
-| Files from GitHub source (`source: github://...`) | No local file to write back to |
-| Secrets | GitHub API does not return secret values; local values are preserved |
+| Files from GitLab source (`source: gitlab://...`) | No local file to write back to |
 
 Skipped files are shown in the plan output with a warning icon and the skip reason displayed dimmed.
 

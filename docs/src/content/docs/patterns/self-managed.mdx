@@ -1,5 +1,5 @@
 ---
-title: Self-Managed Repos
+title: Self-Managed Projects
 sidebar:
   order: 1
 ---
@@ -8,50 +8,46 @@ import { FileTree } from '@astrojs/starlight/components';
 
 ## The Idea
 
-Each repository manages **its own** settings by keeping a gh-infra YAML file alongside the code. Changes are applied automatically when merged via a GitHub Actions workflow.
+Each project manages **its own** settings by keeping a gh-infra YAML file alongside the code. Changes are applied automatically when merged via a GitLab CI pipeline.
 
-This is the opposite of the [central management](../central/) pattern — there's no dedicated config repo. Each team owns their repo's infrastructure.
+This is the opposite of the [central management](../central/) pattern — there's no dedicated config project. Each team owns their project's infrastructure.
 
 ## Directory Structure
 
 <FileTree>
 - my-project/
-  - .github/
-    - infra.yaml Settings for this repo
-    - workflows/
-      - infra.yaml Workflow that auto-applies on merge
+  - .gitlab/
+    - infra.yaml Settings for this project
+  - .gitlab-ci.yml Pipeline that auto-applies on merge
   - src/
 </FileTree>
 
 ## How It Works
 
-1. A developer opens a PR that modifies `.github/infra.yaml`
+1. A developer opens a merge request that modifies `.gitlab/infra.yaml`
 2. The team reviews the infrastructure change alongside the code
-3. On merge, a GitHub Actions workflow runs `gh infra apply` automatically
+3. On merge, a GitLab CI pipeline runs `gh infra apply` automatically
 
 ```yaml
-# .github/workflows/infra.yaml
-on:
-  push:
-    branches: [main]
-    paths: [".github/infra.yaml"]
-jobs:
-  apply:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: gh infra apply .github/infra.yaml --auto-approve
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+# .gitlab-ci.yml
+infra-apply:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - ".gitlab/infra.yaml"
+  before_script:
+    - glab auth login --hostname gitlab.com --token "$GLAB_TOKEN"
+  script:
+    - gh infra apply .gitlab/infra.yaml --auto-approve
 ```
 
 ## When to Use This Pattern
 
-- Teams want **autonomy** over their own repo settings
-- Infrastructure changes should go through the **same PR review process** as code changes
-- You don't have (or need) a central team managing repo governance
+- Teams want **autonomy** over their own project settings
+- Infrastructure changes should go through the **same MR review process** as code changes
+- You don't have (or need) a central team managing project governance
 
 ## When Not to Use
 
-- You need to enforce consistent settings across many repos — use [central management](../central/) with `RepositorySet` instead
-- You want a single audit trail of all infrastructure changes across the org
+- You need to enforce consistent settings across many projects — use [central management](../central/) with `RepositorySet` instead
+- You want a single audit trail of all infrastructure changes across the group

@@ -9,23 +9,19 @@ import DemoTerminal from '../../../components/DemoTerminal.astro';
 
 ## Prerequisites
 
-- [**gh CLI**](https://cli.github.com/) installed and authenticated (`gh auth login`)
-- Repositories you want to manage must be accessible with your current `gh` token
+- [**glab CLI**](https://gitlab.com/gitlab-org/cli) installed and authenticated (`glab auth login`)
+- Projects you want to manage must be accessible with your current `glab` authentication
+
+gh-infra never stores a token of its own. Authentication is fully delegated to `glab` — whatever `glab auth login` configured is what gh-infra uses.
 
 ## Installation
 
 <Tabs>
-  <TabItem label="gh extension">
-    ```bash
-    gh extension install babarot/gh-infra
-    ```
-    **Recommended.** Installs as a `gh` subcommand — run `gh infra plan`, `gh infra apply`, etc. Authentication is shared with `gh auth`, so no additional token setup is needed.
-  </TabItem>
   <TabItem label="Homebrew">
     ```bash
     brew install babarot/tap/gh-infra
     ```
-    Installs as a standalone binary. Run as `gh-infra plan` directly. Note that `gh` CLI is still required as gh-infra uses it internally for GitHub API calls.
+    Installs as a standalone binary. Run as `gh infra plan`, `gh infra apply`, etc. Note that the `glab` CLI is still required, as gh-infra uses it internally for all GitLab API calls.
   </TabItem>
   <TabItem label="Go">
     ```bash
@@ -45,19 +41,19 @@ gh infra --help
 
 <Steps>
 
-1. **Import an existing repository**
+1. **Import an existing project**
 
-   Start by exporting a repository's current settings to YAML:
+   Start by exporting a project's current basic settings to YAML:
 
    ```bash
    gh infra import babarot/my-project > repos/my-project.yaml
    ```
 
-   This generates a complete YAML manifest reflecting the repository's current state on GitHub.
+   This generates a YAML manifest reflecting the project's current basic settings on GitLab.
 
 2. **Edit the YAML**
 
-   Open the file and change what you want. For example, enable discussions, disable wiki, and add topics:
+   Open the file and change what you want. For example, update the description and add topics:
 
    ```yaml
    apiVersion: gh-infra/v1
@@ -69,14 +65,10 @@ gh infra --help
    spec:
      description: "My awesome project"
      visibility: public
+     archived: false
      topics:
        - go
        - cli
-     features:
-       issues: true
-       projects: false
-       wiki: false
-       discussions: true
    ```
 
 3. **Preview changes**
@@ -91,8 +83,7 @@ gh infra --help
    Plan: 0 to create, 1 to update, 0 to destroy
 
      ~ babarot/my-project
-         ~ features.wiki: true => false
-         ~ features.discussions: false => true
+         ~ description: "My project" => "My awesome project"
          + topics: [go, cli]
    ```
 
@@ -116,9 +107,9 @@ gh-infra supports four resource kinds:
 
 | Kind | What it does |
 |------|-------------|
-| [**Repository**](../../resources/repository/) | Manage a single repo's settings |
-| [**RepositorySet**](../../resources/repository-set/) | Manage many repos with shared defaults |
-| [**File**](../../resources/file/) | Manage files in a single repo |
-| [**FileSet**](../../resources/fileset/) | Distribute files (LICENSE, CODEOWNERS, workflows) across repos |
+| [**Repository**](../../resources/repository/) | Manage a single project's basic settings |
+| [**RepositorySet**](../../resources/repository-set/) | Manage many projects with shared defaults |
+| [**File**](../../resources/file/) | Manage files in a single project |
+| [**FileSet**](../../resources/fileset/) | Distribute files (LICENSE, CODEOWNERS, CI config) across projects |
 
 See the [Resources](../../resources/overview/) for the full specification, or check out the [Guides](../../patterns/central/) for different usage patterns.

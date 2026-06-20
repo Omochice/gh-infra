@@ -2,14 +2,14 @@
 title: Concurrency Model
 ---
 
-gh-infra parallelizes API calls across repositories to minimize execution time, while maintaining sequential ordering where correctness requires it. This page documents the concurrency design in detail.
+gh-infra parallelizes API calls across projects to minimize execution time, while maintaining sequential ordering where correctness requires it. This page documents the concurrency design in detail.
 
 ## Design Principles
 
-1. **Repositories are independent** — operations on different repos never conflict, so they can run in parallel
-2. **Settings within a repo are ordered** — creating a repo must precede setting its description, branch protection, etc.
+1. **Projects are independent** — operations on different projects never conflict, so they can run in parallel
+2. **Settings within a project are ordered** — creating a project must precede setting its description, visibility, etc.
 3. **Output order is deterministic** — even though work runs in parallel, plan/apply results are always printed in a consistent order
-4. **Concurrency is bounded** — a worker pool limits parallelism to 10 to avoid GitHub API rate limits
+4. **Concurrency is bounded** — a worker pool limits parallelism (default 10) to stay within GitLab rate limits
 
 ## Phase Overview
 
@@ -29,31 +29,23 @@ flowchart LR
     style D fill:#868e96,stroke:#495057,color:#fff
 ```
 
-Blue = parallelized (per repo), Gray = sequential.
+Blue = parallelized (per project), Gray = sequential.
 
 ## Fetch Phase (plan + apply)
 
-### Repository Fetch — `FetchAllChanges`
+### Project Fetch — `FetchAllChanges`
 
-Fetches the current state of all repositories from GitHub API in parallel.
+Fetches the current state of all projects from the GitLab API in parallel.
 
 ```mermaid
 flowchart TB
     subgraph pool["Worker Pool (max 10 concurrent)"]
         direction TB
-        subgraph g1["worker: repo-A"]
-            direction LR
-            a1[gh repo view] --> a2[branches]
-            a1 --> a3[rulesets]
-            a1 --> a4[secrets]
-            a1 --> a5[variables]
+        subgraph g1["worker: project-A"]
+            a1[glab api projects/:id]
         end
-        subgraph g2["worker: repo-B"]
-            direction LR
-            b1[gh repo view] --> b2[branches]
-            b1 --> b3[rulesets]
-            b1 --> b4[secrets]
-            b1 --> b5[variables]
+        subgraph g2["worker: project-B"]
+            b1[glab api projects/:id]
         end
     end
 
@@ -63,25 +55,24 @@ flowchart TB
 **Implementation:** `internal/repository/orchestrate.go` via `parallel.Map`
 
 - `parallel.Map` spawns a fixed pool of 10 worker goroutines that pull jobs from a channel
-- Each worker calls `Fetcher.FetchRepository()`, which internally uses `errgroup` to parallelize sub-fetches (branch protection, rulesets, secrets, variables, actions, commit message settings, release immutability, security endpoints)
-- Within `fetchBranchProtection` and `fetchRulesets`, per-branch and per-ruleset detail fetches are themselves parallelized with `parallel.Map` (capped at `DefaultConcurrency`)
-- Spinner display via `ui.RunRefresh` shows per-repo progress (✓/✗)
+- Each worker calls `Fetcher.FetchRepository()`, which issues a single `glab api projects/:id` call and reads the basic settings (description, visibility, topics, archived)
+- Spinner display via `ui.RunRefresh` shows per-project progress (✓/✗)
 - Results are written to a pre-allocated slice by index — no mutex needed for the result array itself
-- Errors are non-fatal: failed repos are skipped and reported after all fetches complete
+- Errors are non-fatal: failed projects are skipped and reported after all fetches complete
 
 ### FileSet Fetch — `Processor.Plan`
 
-Fetches current file content for each (fileset, repository) pair.
+Fetches current file content for each (fileset, project) pair.
 
 ```mermaid
 flowchart TB
     subgraph units["Goroutines (one per plan unit)"]
         direction TB
-        subgraph u0["fileset=ci, repo=org/repo-a"]
+        subgraph u0["fileset=ci, project=group/proj-a"]
             f1[fetch ci.yml] --> d1[diff]
             f2[fetch lint.yml] --> d1
         end
-        subgraph u1["fileset=ci, repo=org/repo-b"]
+        subgraph u1["fileset=ci, project=group/proj-b"]
             f3[fetch ci.yml] --> d2[diff]
         end
     end
@@ -90,36 +81,36 @@ flowchart TB
 
 **Implementation:** `internal/fileset/fileset.go` `Plan()`
 
-- One goroutine per (fileset × target repo) pair
-- Spinner display via `ui.RunRefresh` per target repo
+- One goroutine per (fileset × target project) pair
+- Each file is read with `glab api projects/:id/repository/files/:file_path?ref=:branch`; the default branch is resolved first because `ref` is required
+- Directory listings use `projects/:id/repository/tree` with manual pagination (`per_page=100&page=N`), because `glab api --paginate` concatenates pages into invalid JSON
+- Spinner display via `ui.RunRefresh` per target project
 - Results collected in order-preserving indexed slice
 
 ## Diff Phase
 
-Diffing is **purely sequential and CPU-bound** — no API calls. Each repo's desired state is compared against its fetched current state to produce a list of `Change` entries.
+Diffing is **purely sequential and CPU-bound** — no API calls. Each project's desired state is compared against its fetched current state to produce a list of `Change` entries.
 
-The diff runs immediately after each repo fetch completes (within the same goroutine), before the fetch goroutine signals done.
+The diff runs immediately after each project fetch completes (within the same goroutine), before the fetch goroutine signals done.
 
 ## Apply Phase
 
-### Repository Apply — `Executor.Apply`
+### Project Apply — `Executor.Apply`
 
 ```mermaid
 flowchart TB
     subgraph pool["Worker Pool (max 10 concurrent)"]
         direction TB
-        subgraph ga["worker: repo-A"]
+        subgraph ga["worker: project-A"]
             direction TB
-            a1[create repo] --> a2[set description]
+            a1[create project] --> a2[set description]
             a2 --> a3[set visibility]
             a3 --> a4[set topics]
-            a4 --> a5[create branch protection]
-            a5 --> a6[create ruleset]
+            a4 --> a5[archive]
         end
-        subgraph gb["worker: repo-B"]
+        subgraph gb["worker: project-B"]
             direction TB
-            b1[update description] --> b2[update merge_strategy]
-            b2 --> b3[update branch protection]
+            b1[update description] --> b2[update visibility]
         end
     end
 
@@ -128,13 +119,13 @@ flowchart TB
 
 **Implementation:** `internal/repository/apply.go` `Apply()` via `parallel.Map`
 
-- Changes are grouped by repo name using `groupByName()`
-- **Repo groups run in parallel** — bounded by worker pool (max 10)
-- **Changes within a repo run sequentially** — this is critical because:
-  - `create repo` must complete before any settings can be applied
-  - Branch protection requires the branch to exist
-  - Rulesets reference conditions that assume repo state
-- Spinner display shows per-repo progress
+- Changes are grouped by project name using `groupByName()`
+- **Project groups run in parallel** — bounded by worker pool (max 10)
+- **Changes within a project run sequentially** — this is critical because:
+  - `create project` must complete before any settings can be applied
+  - Each basic-setting update targets a project that must already exist
+- Description/visibility/topics are updated via `glab api projects/:id` (PUT); archival uses the dedicated archive/unarchive endpoints
+- Spinner display shows per-project progress
 - Results are collected in a pre-allocated `[][]ApplyResult` by group index, then flattened in order
 
 ### FileSet Apply — `Processor.Apply`
@@ -143,13 +134,13 @@ flowchart TB
 flowchart TB
     subgraph pool["Worker Pool (max 10 concurrent)"]
         direction TB
-        subgraph ga["worker: repo-A (direct push)"]
+        subgraph ga["worker: project-A (push)"]
             direction TB
-            a1[get HEAD SHA] --> a2[createCommitOnBranch]
+            a1[commit via Commits API]
         end
-        subgraph gb["worker: repo-B (pull request)"]
+        subgraph gb["worker: project-B (merge request)"]
             direction TB
-            b1[get HEAD SHA] --> b2[create branch] --> b3[createCommitOnBranch] --> b4[open pull request]
+            b1[recreate source branch] --> b2[commit via Commits API] --> b3[open merge request]
         end
     end
     pool --> flat["Flatten results in order"]
@@ -157,13 +148,13 @@ flowchart TB
 
 **Implementation:** `internal/fileset/fileset.go` `Apply()` via `parallel.Map`
 
-- Changes are grouped by target repo using `groupChangesByTarget()`
-- **Repos run in parallel** — bounded by worker pool (max 10)
-- **Within each repo, all operations are sequential** — the GraphQL `createCommitOnBranch` mutation requires:
-  1. Get HEAD SHA (base commit)
-  2. Send mutation with all file additions/deletions (direct push), or create branch first then send mutation and open PR (pull request)
-- A single verified commit bundles all file changes for one repo
-- Spinner display shows per-repo progress
+- Changes are grouped by target project using `groupChangesByTarget()`
+- **Projects run in parallel** — bounded by worker pool (max 10)
+- **Within each project, all operations are sequential** — the Commits API call bundles every file addition/update/deletion into one atomic commit:
+  1. For `via: push`, commit straight to the default branch
+  2. For `via: pull_request`, recreate the source branch off the default branch, commit, then open a merge request
+- A single commit bundles all file changes for one project
+- Spinner display shows per-project progress
 
 ### Import — `importMultipleRepos`
 
@@ -171,10 +162,10 @@ flowchart TB
 flowchart TB
     subgraph pool["Worker Pool (max 10 concurrent)"]
         direction TB
-        subgraph ga["worker: repo-A"]
+        subgraph ga["worker: project-A"]
             a1[FetchRepository] --> a2[ToManifest + Marshal]
         end
-        subgraph gb["worker: repo-B"]
+        subgraph gb["worker: project-B"]
             b1[FetchRepository] --> b2[ToManifest + Marshal]
         end
     end
@@ -183,7 +174,7 @@ flowchart TB
 
 **Implementation:** `cmd/import.go` via `parallel.Map`
 
-- Each repo is fetched and marshaled to YAML in parallel
+- Each project is fetched and marshaled to YAML in parallel
 - Results stored in indexed slice, output in order after all goroutines complete
 - Ensures piped output (`gh infra import a/b c/d > repos.yaml`) is deterministic
 
@@ -191,85 +182,46 @@ flowchart TB
 
 | Point | Mechanism | Why |
 |-------|-----------|-----|
-| Bounded parallelism | `parallel.Map` with worker pool (10 goroutines) | Avoid GitHub API rate limits (5000 req/hr) |
-| Wait for all fetches | `parallel.Map` blocks until all workers finish | Plan cannot proceed until all repos are fetched |
-| Sub-fetch parallelism | `errgroup.Group` | Branch protection, rulesets, secrets, variables fetched concurrently within a single repo |
+| Bounded parallelism | `parallel.Map` with worker pool (10 goroutines) | Stay within GitLab rate limits |
+| Wait for all fetches | `parallel.Map` blocks until all workers finish | Plan cannot proceed until all projects are fetched |
 | Result ordering | Pre-allocated `[]T` by index | Goroutines write to their own slot; no mutex needed |
 | Spinner display | `bubbletea.Program` + `p.Send()` | Thread-safe message passing from goroutines to TUI model |
 | Spinner → plan output | `tracker.Wait()` | Blocks until all spinners complete before printing plan |
 
 ## Error Handling
 
-- **Fetch errors are non-fatal**: a failed repo is skipped and reported; other repos continue
-- **Apply errors are per-repo**: if repo-A fails, repo-B still applies; errors are collected and reported at the end
-- **Import errors are per-repo**: failed repos are listed with ⚠ warnings; successful repos are still output
+- **Fetch errors are non-fatal**: a failed project is skipped and reported; other projects continue
+- **Apply errors are per-project**: if project-A fails, project-B still applies; errors are collected and reported at the end
+- **Import errors are per-project**: failed projects are listed with ⚠ warnings; successful projects are still output
 
 ## API Call Budget
 
-GitHub enforces two types of rate limits for authenticated requests:
+The worker pool caps concurrent requests (default 10) to avoid bursts that GitLab may throttle. GitLab applies per-user and per-IP rate limits that vary by instance configuration; bounding concurrency keeps gh-infra comfortably within the defaults of gitlab.com and typical self-managed instances.
 
-| Limit | Threshold | Scope |
-|-------|-----------|-------|
-| **Primary** | 5,000 requests / hour | Per authentication token |
-| **Secondary** | Undisclosed | Short-burst abuse detection per token |
+### API Calls Per Project (Plan)
 
-The worker pool size of 5 is primarily designed to avoid triggering the secondary rate limit (sudden bursts of concurrent requests). The primary limit is a hard ceiling on total requests regardless of concurrency.
-
-:::note
-Each authentication token has its own independent quota. A personal access token (PAT) created separately from `gh auth login` counts as a different token with its own 5,000/hr budget. GitHub App installation tokens are also independent.
-:::
-
-### API Calls Per Repository (Plan)
-
-During `plan`, each repository triggers the following API calls:
+During `plan`, each project triggers the following API calls:
 
 | API Call | Count | Notes |
 |----------|-------|-------|
-| `gh repo view` (GraphQL) | 1 | General settings, topics, merge strategy |
-| `GET /repos/{owner}/{repo}` | 1 | Commit message title/body settings |
-| `GET /repos/{owner}/{repo}/immutable-releases` | 1 | Release immutability |
-| `GET /repos/{owner}/{repo}/vulnerability-alerts` | 1 | Dependabot vulnerability alerts |
-| `GET /repos/{owner}/{repo}/automated-security-fixes` | 1 | Dependabot security updates |
-| `GET /repos/{owner}/{repo}/private-vulnerability-reporting` | 1 | Private vulnerability reporting |
-| `GET /repos/{owner}/{repo}/branches` | 1 | List protected branches |
-| `GET /repos/{owner}/{repo}/branches/{branch}/protection` | N | One per protected branch (fetched in parallel) |
-| `GET /repos/{owner}/{repo}/rulesets` | 1 | List rulesets (paginated) |
-| `GET /repos/{owner}/{repo}/rulesets/{id}` | M | One per ruleset (fetched in parallel) |
-| `GET /repos/{owner}/{repo}/labels` | 1 | List labels (paginated) |
-| `GET /repos/{owner}/{repo}/milestones` | 1 | List milestones (paginated) |
-| `gh secret list` | 1 | List repository secrets |
-| `gh variable list` | 1 | List repository variables |
-| `GET /repos/{owner}/{repo}/actions/permissions` | 1 | Actions enabled/disabled |
-| `GET /repos/{owner}/{repo}/actions/permissions/workflow` | 1 | Default workflow permissions |
-| `GET /repos/{owner}/{repo}/actions/permissions/selected-actions` | 0–1 | Only if allowed_actions = "selected" |
-| `GET /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval` | 1 | Fork PR approval setting |
-| `GET /repos/{owner}/{repo}/contents/{path}` | F | One per file (FileSet) |
+| `glab api projects/:id` | 1 | Basic settings: description, visibility, topics, archived |
+| `projects/:id/repository/files/:file_path?ref=:branch` | F | One per file (FileSet) |
+| `projects/:id/repository/tree` | P | One per page when a directory must be listed |
 
-**Fixed cost per repo:** ~16 calls
-**Variable cost:** N (protected branches) + M (rulesets) + F (files)
+**Fixed cost per project:** 1 call for basic settings, plus one default-branch resolution when files are read.
 
-### Budget Estimates
-
-Assuming 1 protected branch, 1 ruleset per repo:
-
-| Files per repo | Calls per repo | Repos for 5,000 budget |
-|----------------|---------------|----------------------|
-| 1 | ~19 | ~263 |
-| 5 | ~23 | ~217 |
-| 10 | ~28 | ~178 |
-| 20 | ~38 | ~131 |
+**Variable cost:** F (files) + P (tree pages).
 
 :::caution
-These estimates cover the **plan phase only**. An `apply` run executes the plan fetch first, then makes additional API calls to mutate state (create/update settings, GraphQL commit mutation for file commits, etc.). Budget accordingly.
+These estimates cover the **plan phase only**. An `apply` run executes the plan fetch first, then makes additional API calls to mutate state (update settings via `glab api projects/:id`, archive endpoints, and the Commits API for file commits). Budget accordingly.
 :::
 
 ### Strategies for Large-Scale Usage
 
-If you manage hundreds of repositories and approach the 5,000/hr limit:
+If you manage hundreds of projects and approach a rate limit:
 
-- **Use a dedicated PAT or GitHub App token** — each token has an independent 5,000/hr quota
 - **Split runs across multiple manifest files** — run `plan` on subsets to spread load over time
-- **Reduce file count per fileset** — fewer files means fewer `contents` API calls
+- **Reduce file count per fileset** — fewer files means fewer file-read API calls
 
 ## What Is NOT Parallelized
 
@@ -279,5 +231,5 @@ If you manage hundreds of repositories and approach the 5,000/hr limit:
 | Diff computation | CPU-bound, runs within fetch goroutine |
 | Plan output rendering | Must be sequential for readable terminal output |
 | Confirm prompt | Blocks on user input |
-| Settings within a repo | API ordering dependencies (create → configure) |
-| GraphQL commit within a repo | Mutation requires HEAD SHA; for PRs the branch must be created first |
+| Settings within a project | API ordering dependencies (create → configure) |
+| Commit within a project | Single atomic commit; for merge requests the source branch must be recreated first |

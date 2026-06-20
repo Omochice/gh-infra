@@ -1,33 +1,28 @@
 # Self-Managed
 
-Use this when each repository owns its own gh-infra manifest.
+Use this when each project owns its own gh-infra manifest.
 
 Typical layout:
 
 ```text
 my-project/
-  .github/
+  .gitlab/
     infra.yaml
-    workflows/
-      infra.yaml
+  .gitlab-ci.yml
 ```
 
-Example workflow:
+Example pipeline:
 
 ```yaml
-on:
-  push:
-    branches: [main]
-    paths: [".github/infra.yaml"]
-jobs:
-  apply:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: gh extension install babarot/gh-infra
-      - run: gh infra apply .github/infra.yaml --auto-approve
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+apply:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - .gitlab/infra.yaml
+  script:
+    - gh infra apply .gitlab/infra.yaml --auto-approve
+  variables:
+    GITLAB_TOKEN: $GITLAB_TOKEN
 ```
 
-This is the simplest pattern because the default workflow token can manage the same repository.
+This is the simplest pattern because a single-project token (or the pipeline's `CI_JOB_TOKEN`) can manage the same project. `glab` consumes `GITLAB_TOKEN` for authentication.

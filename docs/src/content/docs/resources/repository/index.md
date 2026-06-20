@@ -5,7 +5,8 @@ sidebar:
   order: 0
 ---
 
-`Repository` manages a **single** GitHub repository — its description, visibility, topics, labels, features, merge strategy, branch protection rules, rulesets, secrets, variables, and Actions settings.
+`Repository` manages a **single** GitLab project's basic settings: its
+description, visibility, topics, and archived state.
 
 :::tip[Example]
 ```yaml
@@ -15,60 +16,11 @@ metadata:
   name: my-project
   owner: babarot
 
-reconcile:
-  rulesets: authoritative
-  labels: authoritative
-
 spec:
   description: "My awesome project"
-  homepage: "https://example.com"
   visibility: public
+  archived: false
   topics: [go, cli]
-
-  labels:
-    - name: kind/bug
-      color: d73a4a
-      description: "A bug; unintended behavior"
-    - name: kind/feature
-      color: "425df5"
-      description: "A feature request"
-
-  features:
-    issues: true
-    wiki: false
-
-  merge_strategy:
-    allow_squash_merge: true
-    auto_delete_head_branches: true
-
-  rulesets:
-    - name: protect-main
-      enforcement: active
-      conditions:
-        ref_name:
-          include: ["refs/heads/main"]
-      rules:
-        pull_request:
-          required_approving_review_count: 1
-        non_fast_forward: true
-
-  secrets:
-    - name: DEPLOY_TOKEN
-      value: "${ENV_DEPLOY_TOKEN}"
-
-  variables:
-    - name: APP_ENV
-      value: production
-
-  actions:
-    enabled: true
-    allowed_actions: selected
-    sha_pinning_required: true
-    workflow_permissions: read
-    can_approve_pull_requests: false
-    selected_actions:
-      github_owned_allowed: true
-      patterns_allowed: ["actions/*"]
 ```
 :::
 
@@ -76,88 +28,83 @@ spec:
 
 ```yaml
 metadata:
-  owner: babarot        # GitHub owner or organization
-  name: my-project      # Repository name
+  owner: babarot        # GitLab namespace (user or group)
+  name: my-project      # Project name (path)
 ```
 
-The combination of `owner` and `name` identifies the target repository (`babarot/my-project`).
+The combination of `owner` and `name` identifies the target project
+(`babarot/my-project`). For projects in a nested group, `owner` is the full
+group path (for example `my-group/sub-group`).
 
 ## Spec
 
-| Field | Description |
-|---|---|
-| `description` | Repository description |
-| `homepage` | URL displayed on the repo page |
-| `visibility` | `public`, `private`, or `internal` — see [General Settings](./general/) |
-| `archived` | Archive (read-only) or unarchive — see [General Settings](./general/#archiving) |
-| `topics` | GitHub topics for discoverability |
-| `labels` | Repository issue/PR labels — see [Labels](./labels/) |
-| `label_sync` | Deprecated label sync mode: use `reconcile.labels` instead — see [Labels](./labels/#reconcile-mode) |
-| `features` | Toggle issues, projects, wiki, discussions, pull requests — see [General Settings](./general/) |
-| `merge_strategy` | Merge commit, squash, rebase options — see [General Settings](./general/) |
-| `branch_protection` | Classic branch protection rules — see [Branch Protection](./branch-protection/) |
-| `rulesets` | Modern rulesets with enforcement modes and bypass actors — see [Rulesets](./rulesets/) |
-| `secrets` | GitHub Actions secrets (via `${ENV_*}` references) — see [Secrets & Variables](./secrets-variables/) |
-| `variables` | Repository variables — see [Secrets & Variables](./secrets-variables/) |
-| `actions` | GitHub Actions permissions, SHA pinning, workflow defaults, and fork PR policy — see [Actions](./actions/) |
-
-All fields are optional — declare only what you want to manage. Fields not present in the YAML are left unchanged on GitHub.
-The one exception is `spec.actions.enabled`: when managing any other Actions setting, GitHub requires `enabled` to be sent too. See [Actions](./actions/).
-
-## Reconcile
-
-By default, collection fields are managed additively: gh-infra creates or updates entries declared in YAML and leaves undeclared GitHub resources untouched.
-
-Use top-level `reconcile` to make selected collections match YAML exactly:
-
 ```yaml
-reconcile:
-  rulesets: authoritative
-  labels: additive
-  branch_protection: additive
-
 spec:
-  rulesets:
-    - name: protect-main
-      target: branch
-      rules:
-        non_fast_forward: true
+  description: "My awesome project"
+  visibility: public          # public | internal | private
+  archived: false
+  topics:
+    - go
+    - cli
 ```
 
-| Field | Modes | Description |
+| Field | Type | Description |
 |---|---|---|
-| `reconcile.labels` | `additive`, `authoritative` | Controls how `spec.labels` is compared with existing GitHub labels |
-| `reconcile.rulesets` | `additive`, `authoritative` | Controls how `spec.rulesets` is compared with existing GitHub rulesets |
-| `reconcile.branch_protection` | `additive`, `authoritative` | Controls how `spec.branch_protection` is compared with existing classic branch protection rules |
+| `description` | string | Project description |
+| `visibility` | string | `public`, `internal`, or `private` |
+| `archived` | bool | `true` to archive (read-only); reversible — set to `false` to unarchive |
+| `topics` | list | Project topics (tags) for discoverability |
 
-`additive` is the default. `authoritative` deletes remote entries that are not declared in YAML, but only when the corresponding `spec` collection is present. If `spec.rulesets`, `spec.branch_protection`, or `spec.labels` is omitted, that collection is unmanaged even when `reconcile` has a policy for it.
+All fields are optional — declare only what you want to manage. Fields not
+present in the YAML are left unchanged on GitLab.
 
-To delete all labels, rulesets, or branch protection rules, use `authoritative` with an empty list:
+### Visibility
+
+GitLab projects use three visibility levels, which map directly to the
+manifest values:
+
+| Value | Meaning |
+|---|---|
+| `public` | Visible to everyone, without authentication |
+| `internal` | Visible to any authenticated user on the instance |
+| `private` | Visible only to project members |
+
+`internal` is only meaningful on self-managed GitLab instances; GitLab.com
+does not offer the internal level.
+
+### Archiving
+
+Set `archived: true` to mark a project as read-only:
 
 ```yaml
-reconcile:
-  rulesets: authoritative
 spec:
-  rulesets: []
+  archived: true
 ```
 
-`labels: null`, `labels:`, `rulesets: null`, `rulesets:`, `branch_protection: null`, and `branch_protection:` are invalid. Use an empty list when you mean an empty managed collection.
+This is reversible — set it back to `false` to unarchive.
 
 ## When to Use
 
-Use `Repository` when you want to manage one repo's settings in a dedicated YAML file. This is the simplest resource kind and the starting point for most users.
+Use `Repository` when you want to manage one project's settings in a dedicated
+YAML file. This is the simplest resource kind and the starting point for most
+users.
 
 It works best when:
 
-- **Each repo has its own distinct settings** — different branch protection rules, different topics, different merge strategies.
-- **You want per-repo change tracking** — each file maps to one repo, so `git blame` tells you exactly who changed what and when.
-- **You're managing a small number of repos** — for 1–5 repos, separate files are easy to maintain.
+- **Each project has its own distinct settings** — different topics, different
+  visibility, different descriptions.
+- **You want per-project change tracking** — each file maps to one project, so
+  `git blame` tells you exactly who changed what and when.
+- **You're managing a small number of projects** — for 1–5 projects, separate
+  files are easy to maintain.
 
-If you find yourself copying the same settings across many files, consider [RepositorySet](../repository-set/) instead.
+If you find yourself copying the same settings across many files, consider
+[RepositorySet](../repository-set/) instead.
 
-## Creating Repositories
+## Creating Projects
 
-If a YAML manifest references a repository that doesn't exist, `plan` shows it as a new resource:
+If a YAML manifest references a project that doesn't exist, `plan` shows it as
+a new resource:
 
 ```
 $ gh infra plan ./repos/
@@ -168,10 +115,13 @@ Plan: 1 to create, 0 to update, 0 to destroy
       + repository: babarot/new-project
 ```
 
-`apply` creates it with `gh repo create`, then applies all settings (features, topics, branch protection, etc.) in a single pass.
+`apply` creates it under the configured namespace, then applies the declared
+settings in a single pass.
 
-## Deleting Repositories
+## Deleting Projects
 
-gh-infra does **not** support repository deletion. Without a state file, there is no way to distinguish "removed from YAML" from "never managed" — and repository deletion is irreversible.
+gh-infra does **not** support project deletion. Without a state file, there is
+no way to distinguish "removed from YAML" from "never managed" — and project
+deletion is irreversible.
 
-To delete a repository, use `gh repo delete` directly.
+To delete a project, use `glab` (or the GitLab UI) directly.

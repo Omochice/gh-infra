@@ -4,7 +4,7 @@ sidebar:
   order: 3
 ---
 
-Apply changes to GitHub. By default, requires interactive confirmation before proceeding.
+Apply changes to GitLab. By default, requires interactive confirmation before proceeding.
 
 ```bash
 gh infra apply [path...]
@@ -29,9 +29,8 @@ YAML files that are not gh-infra manifests are silently skipped. Use `--fail-on-
 
 | Flag | Description |
 |------|-------------|
-| `-r, --repo <owner/repo>` | Target a specific repository |
+| `-r, --repo <owner/repo>` | Target a specific project |
 | `--auto-approve` | Skip confirmation prompt |
-| `--force-secrets` | Re-set all secrets (even existing ones) |
 | `--fail-on-unknown` | Error on YAML files with unknown Kind (default: silently skip) |
 
 ## Interactive Diff Viewer
@@ -74,9 +73,6 @@ gh infra apply ./repos/ ./files/
 # Apply without confirmation (for CI)
 gh infra apply ./repos/ --auto-approve
 
-# Force re-set secrets
-gh infra apply ./repos/ --force-secrets
-
-# Apply to a specific repository
+# Apply to a specific project
 gh infra apply ./repos/ --repo babarot/my-cli
 ```

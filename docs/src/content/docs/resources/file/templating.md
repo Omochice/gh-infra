@@ -4,7 +4,7 @@ sidebar:
   order: 2
 ---
 
-File content can include Go template expressions that are expanded per target repository. This lets you customize values like project names, module paths, and binary names.
+File content can include Go template expressions that are expanded per target project. This lets you customize values like project names, module paths, and binary names.
 
 ## Quick Example
 
@@ -15,25 +15,25 @@ files:
 
   - path: go.mod
     content: |
-      module github.com/<% .Repo.FullName %>
+      module gitlab.com/<% .Repo.FullName %>
       go 1.24.0
 ```
 
 When applied to `babarot/my-cli`, the `go.mod` becomes:
 
 ```
-module github.com/babarot/my-cli
+module gitlab.com/babarot/my-cli
 go 1.24.0
 ```
 
 ## Built-in Variables
 
-Every template has access to the target repository's metadata:
+Every template has access to the target project's metadata:
 
 | Variable | Value | Example (`babarot/my-cli`) |
 |---|---|---|
-| `<% .Repo.Name %>` | Repository name | `my-cli` |
-| `<% .Repo.Owner %>` | Owner name | `babarot` |
+| `<% .Repo.Name %>` | Project name | `my-cli` |
+| `<% .Repo.Owner %>` | Namespace (user or group) | `babarot` |
 | `<% .Repo.FullName %>` | `owner/name` | `babarot/my-cli` |
 
 ## Custom Variables
@@ -42,11 +42,11 @@ Use `vars` to define additional variables. Values can themselves reference built
 
 ```yaml
 files:
-  - path: .github/workflows/release.yml
+  - path: ci/release.yml
     source: ./templates/release.yml
     vars:
       binary_name: "<% .Repo.Name %>"
-      docker_image: "ghcr.io/<% .Repo.FullName %>"
+      docker_image: "registry.gitlab.com/<% .Repo.FullName %>"
 ```
 
 In the template file:
@@ -88,7 +88,7 @@ Templates are expanded during `plan`, before the diff comparison. This means:
 
 - `plan` output shows the **expanded** content
 - `apply` commits the **expanded** content
-- Each target repository gets its own expansion with the correct `.Repo` values
+- Each target project gets its own expansion with the correct `.Repo` values
 
 Files without `<% %>` syntax are **not processed** by the template engine — they pass through unchanged.
 

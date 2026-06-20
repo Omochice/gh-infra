@@ -6,7 +6,7 @@ sidebar:
 
 import { FileTree } from '@astrojs/starlight/components';
 
-`reconcile` controls how gh-infra manages each file entry in the target repository. There are three modes:
+`reconcile` controls how gh-infra manages each file entry in the target project. There are three modes:
 
 | Mode | Creates | Updates | Deletes orphans |
 |------|---------|---------|-----------------|
@@ -20,7 +20,7 @@ Manages the declared files without touching anything else in the target director
 
 ```yaml
 files:
-  - path: .github/CODEOWNERS
+  - path: CODEOWNERS
     content: "* @platform-team"
     # reconcile: additive  ← default, can be omitted
 ```
@@ -39,8 +39,8 @@ Makes the target directory an **exact copy** of the source. Any file in the targ
 
 ```yaml
 files:
-  - path: .github/workflows
-    source: ./templates/workflows/
+  - path: ci/
+    source: ./templates/ci/
     reconcile: authoritative
 ```
 
@@ -55,22 +55,22 @@ Authoritative mode only affects the directory specified by `path`. Files outside
 
 ```yaml
 files:
-  - path: .github/workflows
-    source: ./templates/workflows/
+  - path: ci/
+    source: ./templates/ci/
     reconcile: authoritative
-    # ↑ only deletes orphans inside .github/workflows/
+    # ↑ only deletes orphans inside ci/
 
   - path: README.md
     content: "# My Project"
     # ↑ unaffected by the authoritative entry above
 ```
 
-**Example:** source has `ci.yml` and `release.yml`. Target repo also has `repo-dedicated.yml`:
+**Example:** source has `build.yml` and `deploy.yml`. Target project also has `repo-dedicated.yml`:
 
 <FileTree>
-- .github/workflows/ (after apply)
-  - ci.yml ← synced
-  - release.yml ← synced
+- ci/ (after apply)
+  - build.yml ← synced
+  - deploy.yml ← synced
   - **repo-dedicated.yml** ← **deleted**
 </FileTree>
 
@@ -90,7 +90,7 @@ files:
 - File doesn't exist → **created**
 - File exists (any content) → **no action**
 
-Use this for seed files that repositories manage independently after creation: `VERSION`, `README.md`, `.env.example`, etc.
+Use this for seed files that projects manage independently after creation: `VERSION`, `README.md`, `.env.example`, etc.
 
 ## Mixing modes
 
@@ -98,11 +98,11 @@ Different files can use different modes in the same manifest:
 
 ```yaml
 files:
-  - path: .github/workflows
-    source: ./templates/workflows/
+  - path: ci/
+    source: ./templates/ci/
     reconcile: authoritative
 
-  - path: .github/CODEOWNERS
+  - path: CODEOWNERS
     content: "* @platform-team"
     # reconcile: additive (default)
 

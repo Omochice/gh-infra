@@ -7,7 +7,7 @@ Use a dedicated repository when one person or team manages many repositories.
 Typical layout:
 
 ```text
-github-config/
+gitlab-config/
   repos/
   files/
 ```
@@ -16,19 +16,17 @@ Use `Repository` / `RepositorySet` under `repos/` and `FileSet` under `files/`.
 
 ## Self-Managed
 
-Use a per-repository manifest when each team owns its own settings.
+Use a per-project manifest when each team owns its own settings.
 
 Typical layout:
 
 ```text
-my-repo/
-  .github/
+my-project/
+  .gitlab/
     infra.yaml
-    workflows/
-      infra.yaml
 ```
 
-Run `gh infra apply .github/infra.yaml --auto-approve` on merge to `main`.
+Run `gh infra apply .gitlab/infra.yaml --auto-approve` on merge to the default branch.
 
 ## Choosing
 
@@ -40,5 +38,5 @@ Prefer central management when:
 
 Prefer self-managed when:
 
-- teams own their own repository settings
+- teams own their own project settings
 - infra changes should be reviewed alongside code

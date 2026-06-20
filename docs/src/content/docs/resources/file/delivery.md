@@ -4,11 +4,11 @@ sidebar:
   order: 5
 ---
 
-`via` controls how file changes are delivered to the target repository.
+`via` controls how file changes are delivered to the target project.
 
 ## `push` (default)
 
-Commits directly to the default branch. All file changes are bundled into a single atomic commit.
+Commits directly to the default branch via the GitLab Commits API. All file changes are bundled into a single atomic commit.
 
 ```yaml
 spec:
@@ -20,7 +20,7 @@ Use this for low-risk files (LICENSE, CODEOWNERS, security policies) or routine 
 
 ## `pull_request`
 
-Creates a branch, commits all files, and opens a pull request for review before merging.
+Creates a source branch off the default branch, commits all files onto it, and opens a merge request for review before merging.
 
 ```yaml
 spec:
@@ -35,17 +35,13 @@ spec:
 
 Use this when changes need review — for example, CI workflows or Dockerfiles that could break builds.
 
-If a pull request already exists for the branch, gh-infra updates it instead of creating a new one.
+If a merge request already exists for the branch, gh-infra updates it instead of creating a new one.
 
 ## Related fields
 
 | Field | Used by | Default | Description |
 |---|---|---|---|
 | `commit_message` | both | auto | Commit message for the sync commit |
-| `branch` | `pull_request` | auto | Branch name for the pull request |
-| `pr_title` | `pull_request` | value of `commit_message` | Pull request title |
-| `pr_body` | `pull_request` | auto | Pull request body (supports Markdown) |
-
-## Empty repositories
-
-For repositories with no commits yet, gh-infra falls back to the Contents API regardless of the `via` setting. Each file becomes a separate commit. See [GraphQL Commit API vs Contents API](/internals/git-api/) for details.
+| `branch` | `pull_request` | auto | Source branch name for the merge request |
+| `pr_title` | `pull_request` | value of `commit_message` | Merge request title |
+| `pr_body` | `pull_request` | auto | Merge request description (supports Markdown) |

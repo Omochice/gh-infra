@@ -16,9 +16,9 @@ gh infra plan ./repos/ --log-level=trace
 | Level | What it shows |
 |-------|---------------|
 | `error` | Fetch failures |
-| `warn` | gh command failures with stderr |
+| `warn` | glab command failures with stderr |
 | `info` | Fetch targets, plan summary |
-| `debug` | Every gh command executed, response sizes, diff results |
+| `debug` | Every glab command executed, response sizes, diff results |
 | `trace` | Everything above + full API response bodies (stdout/stderr) |
 
 ## Example with trace
@@ -28,8 +28,8 @@ Useful for debugging API issues:
 ```
 $ GH_INFRA_LOG=trace gh infra plan ./repos/
 
-2026/03/21 03:03:04 INFO fetching repos=1 parallel=5
-2026/03/21 03:03:04 DEBU exec cmd="gh repo view babarot/gh-infra --json ..."
-2026/03/21 03:03:04 TRAC stdout cmd="gh repo view ..." output="{\"description\":\"...\", ...}"
-2026/03/21 03:03:04 DEBU ok cmd="gh repo view ..." bytes=460
+2026/03/21 03:03:04 INFO fetching repos=1 parallel=10
+2026/03/21 03:03:04 DEBU exec cmd="glab api projects/babarot%2Fgh-infra"
+2026/03/21 03:03:04 TRAC stdout cmd="glab api projects/..." output="{\"description\":\"...\", ...}"
+2026/03/21 03:03:04 DEBU ok cmd="glab api projects/..." bytes=460
 ```

@@ -12,18 +12,18 @@ Write the file content directly in YAML. Best for short files like CODEOWNERS or
 
 ```yaml
 files:
-  - path: .github/CODEOWNERS
+  - path: CODEOWNERS
     content: |
       * @babarot
 ```
 
-Inline content can also use `<% %>` template syntax to customize values per repository:
+Inline content can also use `<% %>` template syntax to customize values per project:
 
 ```yaml
 files:
   - path: go.mod
     content: |
-      module github.com/<% .Repo.FullName %>
+      module gitlab.com/<% .Repo.FullName %>
       go 1.24.0
 ```
 
@@ -45,43 +45,43 @@ Sync an entire directory. A trailing slash on the source indicates a directory. 
 
 ```yaml
 files:
-  - path: .github/workflows
-    source: ./templates/workflows/
+  - path: ci/
+    source: ./templates/ci/
 ```
 
-For example, if `./templates/workflows/` contains `ci.yaml` and `release.yaml`, this creates `.github/workflows/ci.yaml` and `.github/workflows/release.yaml` in the target repo.
+For example, if `./templates/ci/` contains `build.yml` and `deploy.yml`, this creates `ci/build.yml` and `ci/deploy.yml` in the target project.
 
 Add `reconcile: authoritative` to delete files in the target directory that don't exist in the source:
 
 ```yaml
 files:
-  - path: .github/workflows
-    source: ./templates/workflows/
+  - path: ci/
+    source: ./templates/ci/
     reconcile: authoritative
 ```
 
 See [Reconcile](../reconcile/) for details.
 
-## GitHub Repository
+## GitLab Project
 
-Pull files directly from another GitHub repository using the `github://` scheme. This is useful when a central "shared-config" repo holds your templates — no need to clone it locally.
+Pull files directly from another GitLab project using the `gitlab://` scheme. This is useful when a central "shared-config" project holds your templates — no need to clone it locally.
 
 The format is:
 
 ```
-github://<owner>/<repo>/<path>          # file (default branch)
-github://<owner>/<repo>/<path>/         # directory (trailing slash)
-github://<owner>/<repo>/<path>@<ref>    # file pinned to tag/branch
+gitlab://<namespace>/<project>/<path>          # file (default branch)
+gitlab://<namespace>/<project>/<path>/         # directory (trailing slash)
+gitlab://<namespace>/<project>/<path>@<ref>    # file pinned to tag/branch
 ```
 
-Authentication is handled by `gh auth`.
+A source without `@ref` resolves the project's default branch. Authentication is delegated to `glab`.
 
 ### Single file
 
 ```yaml
 files:
   - path: .goreleaser.yaml
-    source: github://my-org/shared-config/.goreleaser.yaml
+    source: gitlab://my-org/shared-config/.goreleaser.yaml
 ```
 
 ### Directory
@@ -90,64 +90,64 @@ A trailing slash fetches **all files** in the directory, including subdirectorie
 
 ```yaml
 files:
-  # Sync all CI workflows from the shared-config repo
-  - path: .github/workflows
-    source: github://my-org/shared-config/workflows/
+  # Sync all CI config from the shared-config project
+  - path: ci/
+    source: gitlab://my-org/shared-config/ci/
 ```
 
-For example, if `workflows/` in the source repo contains:
+For example, if `ci/` in the source project contains:
 
 ```
-workflows/
-├── ci.yaml
-├── release.yaml
+ci/
+├── build.yml
+├── deploy.yml
 └── checks/
-    └── lint.yaml
+    └── lint.yml
 ```
 
-This creates `.github/workflows/ci.yaml`, `.github/workflows/release.yaml`, and `.github/workflows/checks/lint.yaml` in the target repo.
+This creates `ci/build.yml`, `ci/deploy.yml`, and `ci/checks/lint.yml` in the target project.
 
-Like local directories, `reconcile: authoritative` works with GitHub directory sources to delete orphan files. See [Reconcile](../reconcile/).
+Like local directories, `reconcile: authoritative` works with GitLab directory sources to delete orphan files. See [Reconcile](../reconcile/).
 
 ### Pinning to a version
 
-By default, `github://` fetches from the default branch. Append `@ref` to pin to a specific tag, branch, or commit:
+By default, `gitlab://` fetches from the default branch. Append `@ref` to pin to a specific tag, branch, or commit:
 
 ```yaml
 files:
   # Pin to a release tag
-  - path: .github/workflows/ci.yaml
-    source: github://my-org/shared-config/workflows/ci.yaml@v1.0.0
+  - path: ci/build.yml
+    source: gitlab://my-org/shared-config/ci/build.yml@v1.0.0
 
   # Pin to a branch
-  - path: .github/CODEOWNERS
-    source: github://my-org/shared-config/CODEOWNERS@main
+  - path: CODEOWNERS
+    source: gitlab://my-org/shared-config/CODEOWNERS@main
 
   # Pin to a commit SHA
   - path: Makefile
-    source: github://my-org/shared-config/Makefile@a1b2c3d
+    source: gitlab://my-org/shared-config/Makefile@a1b2c3d
 ```
 
 :::tip
-Pin to a tag (e.g., `@v1.0.0`) in production to avoid unexpected changes when the source repo is updated. Use an unpinned reference during development to always get the latest.
+Pin to a tag (e.g., `@v1.0.0`) in production to avoid unexpected changes when the source project is updated. Use an unpinned reference during development to always get the latest.
 :::
 
 ### Combining with other source types
 
-You can mix `github://` sources with local and inline sources in the same manifest:
+You can mix `gitlab://` sources with local and inline sources in the same manifest:
 
 ```yaml
 files:
-  # From GitHub
-  - path: .github/workflows
-    source: github://my-org/shared-config/workflows/
+  # From GitLab
+  - path: ci/
+    source: gitlab://my-org/shared-config/ci/
 
   # From local file
   - path: LICENSE
     source: ./templates/LICENSE
 
   # Inline
-  - path: .github/CODEOWNERS
+  - path: CODEOWNERS
     content: |
       * @babarot
 ```
@@ -167,7 +167,7 @@ _templates:
 
 spec:
   files:
-    - path: .github/CODEOWNERS
+    - path: CODEOWNERS
       content: *codeowners
     - path: LICENSE
       content: *license

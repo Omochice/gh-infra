@@ -1,5 +1,5 @@
 ---
-title: Managing Repos Centrally
+title: Managing Projects Centrally
 sidebar:
   order: 0
 ---
@@ -8,12 +8,12 @@ import { FileTree } from '@astrojs/starlight/components';
 
 ## The Idea
 
-Keep all your gh-infra YAML files in a **single dedicated repository** (e.g., `github-config`). This is the recommended approach when one person or team is responsible for repository settings across an organization.
+Keep all your gh-infra YAML files in a **single dedicated project** (e.g., `gitlab-config`). This is the recommended approach when one person or team is responsible for project settings across a GitLab namespace.
 
 ## Directory Structure
 
 <FileTree>
-- github-config/
+- gitlab-config/
   - repos/
     - my-cli.yaml
     - dotfiles.yaml
@@ -23,32 +23,32 @@ Keep all your gh-infra YAML files in a **single dedicated repository** (e.g., `g
     - common.yaml
 </FileTree>
 
-- `repos/` — One `Repository` or `RepositorySet` file per repo (or group of repos)
+- `repos/` — One `Repository` or `RepositorySet` file per project (or group of projects)
 - `files/` — `FileSet` manifests for distributing shared files
 
 ## Workflow
 
 ```bash
-# Preview all changes across all repos
+# Preview all changes across all projects
 gh infra plan ./repos/
 
 # Apply everything
 gh infra apply ./repos/
 ```
 
-All changes are reviewed and applied from one place. You get a single `git log` showing the full history of every infrastructure change across all your repositories.
+All changes are reviewed and applied from one place. You get a single `git log` showing the full history of every infrastructure change across all your projects.
 
-## Mixing with Self-Managed Repos
+## Mixing with Self-Managed Projects
 
-Some repos may want to manage their own settings (see [Self-Managed Repos](../self-managed/)). Simply omit those repos from your central YAML files — gh-infra only manages what's declared.
+Some projects may want to manage their own settings (see [Self-Managed Projects](../self-managed/)). Simply omit those projects from your central YAML files — gh-infra only manages what's declared.
 
 ## When to Use This Pattern
 
-- You manage **many repositories** with an org-wide standard
+- You manage **many projects** with a group-wide standard
 - You want a **single audit trail** for all infrastructure changes
-- One team is responsible for repository governance (branch protection, merge strategy, etc.)
+- One team is responsible for project governance (description, visibility, topics, archival state)
 
 ## When Not to Use
 
-- Individual teams need to control their own repo settings independently
-- You only manage 1–2 repos — the overhead of a dedicated config repo isn't worth it
+- Individual teams need to control their own project settings independently
+- You only manage 1–2 projects — the overhead of a dedicated config project isn't worth it
