@@ -1,4 +1,4 @@
-package gh
+package glab
 
 import (
 	"testing"
@@ -7,44 +7,50 @@ import (
 func TestTryParseAPIError(t *testing.T) {
 	tests := []struct {
 		name       string
-		stderr     string
+		stream     string
 		wantNil    bool
 		wantStatus int
 		wantMsg    string
 	}{
 		{
 			name:       "Not Found returns status 404",
-			stderr:     `{"message":"Not Found","documentation_url":"https://docs.github.com/rest"}`,
+			stream:     `{"message":"404 Project Not Found"}`,
 			wantStatus: 404,
-			wantMsg:    "Not Found",
+			wantMsg:    "404 Project Not Found",
 		},
 		{
 			name:       "Forbidden returns status 403",
-			stderr:     `{"message":"Forbidden","documentation_url":"https://docs.github.com/rest"}`,
+			stream:     `{"message":"403 Forbidden"}`,
 			wantStatus: 403,
-			wantMsg:    "Forbidden",
+			wantMsg:    "403 Forbidden",
 		},
 		{
-			name:       "Validation Failed returns status 422",
-			stderr:     `{"message":"Validation Failed","errors":[{"message":"name already exists"}]}`,
-			wantStatus: 422,
-			wantMsg:    "Validation Failed",
+			name:       "Unauthorized returns status 401",
+			stream:     `{"message":"401 Unauthorized"}`,
+			wantStatus: 401,
+			wantMsg:    "401 Unauthorized",
+		},
+		{
+			name:       "OAuth-style error returns status 401",
+			stream:     `{"error":"invalid_token","error_description":"Token is expired"}`,
+			wantStatus: 401,
+			wantMsg:    "invalid_token",
 		},
 		{
 			name:    "invalid JSON returns nil",
-			stderr:  "this is not json at all",
+			stream:  "this is not json at all",
 			wantNil: true,
 		},
 		{
 			name:    "empty message returns nil",
-			stderr:  `{"message":""}`,
+			stream:  `{"message":""}`,
 			wantNil: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := tryParseAPIError(tt.stderr)
+			got := tryParseAPIError(tt.stream)
 			if tt.wantNil {
 				if got != nil {
 					t.Fatalf("expected nil, got %+v", got)
@@ -64,59 +70,25 @@ func TestTryParseAPIError(t *testing.T) {
 	}
 }
 
+// GitLab reports validation failures as an object mapping field names to a list
+// of messages, e.g. {"message":{"name":["has already been taken"]}}.
 func TestTryParseAPIError_ValidationErrors(t *testing.T) {
-	stderr := `{"message":"Validation Failed","errors":[{"message":"name already exists"},{"message":"field is invalid"}]}`
-	got := tryParseAPIError(stderr)
+	stream := `{"message":{"name":["has already been taken"],"path":["can contain only letters"]}}`
+	got := tryParseAPIError(stream)
 	if got == nil {
 		t.Fatal("expected non-nil APIError")
+	}
+	if got.Status != 422 {
+		t.Errorf("status: got %d, want 422", got.Status)
 	}
 	if len(got.Errors) != 2 {
-		t.Fatalf("expected 2 errors, got %d", len(got.Errors))
-	}
-	if got.Errors[0] != "name already exists" {
-		t.Errorf("errors[0]: got %q, want %q", got.Errors[0], "name already exists")
-	}
-	if got.Errors[1] != "field is invalid" {
-		t.Errorf("errors[1]: got %q, want %q", got.Errors[1], "field is invalid")
-	}
-}
-
-func TestTryParseAPIError_ErrorsAsString(t *testing.T) {
-	// Real response from fork-pr-approval on private repos: errors is a plain string
-	stderr := `{"message":"Validation Failed","errors":"Fork PR approval is not allowed for private repositories.","documentation_url":"https://docs.github.com/rest","status":"422"}`
-	got := tryParseAPIError(stderr)
-	if got == nil {
-		t.Fatal("expected non-nil APIError")
-	}
-	if got.Status != 422 {
-		t.Errorf("status: got %d, want 422", got.Status)
-	}
-	if got.Message != "Validation Failed" {
-		t.Errorf("message: got %q, want %q", got.Message, "Validation Failed")
-	}
-	if len(got.Errors) != 1 {
-		t.Fatalf("expected 1 error, got %d", len(got.Errors))
-	}
-	if got.Errors[0] != "Fork PR approval is not allowed for private repositories." {
-		t.Errorf("errors[0]: got %q", got.Errors[0])
-	}
-}
-
-func TestTryParseAPIError_JSONFollowedByText(t *testing.T) {
-	// gh cli outputs JSON + human-readable text concatenated on stderr
-	stderr := `{"message":"Validation Failed","errors":"some error","status":"422"}gh: some error (Validation Failed)`
-	got := tryParseAPIError(stderr)
-	if got == nil {
-		t.Fatal("expected non-nil APIError")
-	}
-	if got.Status != 422 {
-		t.Errorf("status: got %d, want 422", got.Status)
+		t.Fatalf("expected 2 errors, got %d: %v", len(got.Errors), got.Errors)
 	}
 }
 
 func TestTryParseAPIError_StatusAsNumber(t *testing.T) {
-	stderr := `{"message":"Validation Failed","status":422}`
-	got := tryParseAPIError(stderr)
+	stream := `{"message":"Bad Request","status":422}`
+	got := tryParseAPIError(stream)
 	if got == nil {
 		t.Fatal("expected non-nil APIError")
 	}
@@ -125,43 +97,32 @@ func TestTryParseAPIError_StatusAsNumber(t *testing.T) {
 	}
 }
 
-func TestTryParseAPIError_GHMessageFormat(t *testing.T) {
-	// When stderr has no JSON, only the gh cli human-readable format
+func TestTryParseAPIError_PlainMessage(t *testing.T) {
 	tests := []struct {
 		name       string
-		stderr     string
+		stream     string
 		wantNil    bool
 		wantStatus int
 	}{
 		{
-			name:       "Validation Failed from gh cli",
-			stderr:     "gh: Fork PR approval is not allowed for private repositories. (Validation Failed)",
-			wantStatus: 422,
-		},
-		{
-			name:       "Not Found from gh cli",
-			stderr:     "gh: Resource not accessible (Not Found)",
+			name:       "numeric prefix Not Found",
+			stream:     "404 Not Found",
 			wantStatus: 404,
 		},
 		{
-			name:       "HTTP 403 from gh cli",
-			stderr:     "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)",
+			name:       "Forbidden label",
+			stream:     "Forbidden",
 			wantStatus: 403,
 		},
 		{
-			name:    "unrecognized label",
-			stderr:  "gh: something happened (Unknown Error)",
-			wantNil: true,
-		},
-		{
-			name:    "no parentheses",
-			stderr:  "gh: something went wrong",
+			name:    "unrecognized message",
+			stream:  "something went wrong",
 			wantNil: true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := tryParseAPIError(tt.stderr)
+			got := tryParseAPIError(tt.stream)
 			if tt.wantNil {
 				if got != nil {
 					t.Fatalf("expected nil, got %+v", got)
@@ -184,8 +145,8 @@ func TestExtractJSON(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"plain JSON", `{"message":"Not Found"}`, `{"message":"Not Found"}`},
-		{"JSON + trailing text", `{"message":"err"}gh: err`, `{"message":"err"}`},
+		{"plain JSON", `{"message":"404 Not Found"}`, `{"message":"404 Not Found"}`},
+		{"JSON + trailing text", `{"message":"err"}glab: err`, `{"message":"err"}`},
 		{"no JSON", "plain text", ""},
 		{"nested braces", `{"a":{"b":"c"}}trailing`, `{"a":{"b":"c"}}`},
 		{"brace in string value", `{"message":"value with } inside","status":"422"}`, `{"message":"value with } inside","status":"422"}`},
@@ -210,14 +171,14 @@ func TestInferHTTPStatus(t *testing.T) {
 	}{
 		{"float64 status", float64(404), "", 404},
 		{"string status", "422", "", 422},
-		{"zero float64 falls back to message", float64(0), "HTTP 403", 403},
+		{"zero float64 falls back to message", float64(0), "403 Forbidden", 403},
 		{"nil status falls back to message", nil, "Not Found", 404},
-		{"message HTTP 404", nil, "something (HTTP 404)", 404},
-		{"message HTTP 401", nil, "something (HTTP 401)", 401},
-		{"message HTTP 422", nil, "something (HTTP 422)", 422},
+		{"numeric prefix 404", nil, "404 Project Not Found", 404},
+		{"numeric prefix 401", nil, "401 Unauthorized", 401},
+		{"numeric prefix 400", nil, "400 Bad request", 400},
 		{"message Unauthorized", nil, "Unauthorized access", 401},
 		{"message Forbidden", nil, "Forbidden", 403},
-		{"message Validation Failed", nil, "Validation Failed", 422},
+		{"message validation failed", nil, "validation failed", 422},
 		{"unknown", nil, "unknown error", 0},
 		{"empty", nil, "", 0},
 	}
@@ -261,17 +222,17 @@ func TestExitError_Error(t *testing.T) {
 		{
 			name: "with APIError",
 			err: ExitError{
-				Cmd:      "repo edit owner/repo",
+				Cmd:      "api projects/o%2Fr",
 				ExitCode: 1,
-				Stderr:   `{"message":"Not Found"}`,
-				APIError: &APIError{Status: 404, Message: "Not Found"},
+				Stderr:   `{"message":"404 Project Not Found"}`,
+				APIError: &APIError{Status: 404, Message: "404 Project Not Found"},
 			},
-			want: "Not Found (HTTP 404)",
+			want: "404 Project Not Found (HTTP 404)",
 		},
 		{
 			name: "without APIError",
 			err: ExitError{
-				Cmd:      "repo edit owner/repo",
+				Cmd:      "api projects/o%2Fr",
 				ExitCode: 1,
 				Stderr:   "something went wrong",
 			},

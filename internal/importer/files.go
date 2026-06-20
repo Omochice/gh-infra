@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/babarot/gh-infra/internal/fileset"
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 )
 
@@ -21,7 +21,7 @@ type DiffFilesOptions struct {
 
 // DiffFiles computes file-level import changes for all matched FileSets.
 // It fetches current content from GitHub and compares against local content.
-func DiffFiles(ctx context.Context, runner gh.Runner, fileSets []*manifest.FileDocument, opts DiffFilesOptions) ([]Change, error) {
+func DiffFiles(ctx context.Context, runner glab.Runner, fileSets []*manifest.FileDocument, opts DiffFilesOptions) ([]Change, error) {
 	var changes []Change
 
 	for _, doc := range fileSets {
@@ -82,7 +82,7 @@ type importEntryContext struct {
 
 // planImportEntry determines the suggested write mode, supported write modes, and
 // diff contents for a single file entry.
-func planImportEntry(ctx context.Context, runner gh.Runner, fullName string, file manifest.FileEntry, meta importEntryContext) Change {
+func planImportEntry(ctx context.Context, runner glab.Runner, fullName string, file manifest.FileEntry, meta importEntryContext) Change {
 	change := Change{
 		Target:             fullName,
 		Path:               file.Path,
@@ -265,7 +265,7 @@ func findFileIndex(files []manifest.FileEntry, path string) int {
 }
 
 // fetchFileContent fetches a file's content from GitHub via the Contents API.
-func fetchFileContent(ctx context.Context, runner gh.Runner, repo, path string) (string, error) {
+func fetchFileContent(ctx context.Context, runner glab.Runner, repo, path string) (string, error) {
 	if runner == nil {
 		return "", fmt.Errorf("no runner available")
 	}

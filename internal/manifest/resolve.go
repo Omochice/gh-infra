@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 )
 
 // parseIDPrefix checks if s has the form "id:<number>" and returns the numeric ID.
@@ -53,13 +53,13 @@ type ResolvedStatusCheck struct {
 
 // Resolver resolves human-readable names to GitHub API numeric IDs.
 type Resolver struct {
-	runner   gh.Runner
+	runner   glab.Runner
 	owner    string
 	appCache map[string]int // slug → App ID
 }
 
 // NewResolver creates a new Resolver.
-func NewResolver(runner gh.Runner, owner string) *Resolver {
+func NewResolver(runner glab.Runner, owner string) *Resolver {
 	return &Resolver{
 		runner:   runner,
 		owner:    owner,

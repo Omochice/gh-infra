@@ -11,18 +11,18 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/parallel"
 )
 
 // Processor handles repository plan and apply operations.
 type Processor struct {
-	runner   gh.Runner
+	runner   glab.Runner
 	resolver *manifest.Resolver
 }
 
-func NewProcessor(runner gh.Runner, resolver *manifest.Resolver) *Processor {
+func NewProcessor(runner glab.Runner, resolver *manifest.Resolver) *Processor {
 	return &Processor{runner: runner, resolver: resolver}
 }
 
@@ -40,7 +40,7 @@ func (p *Processor) FetchRepository(ctx context.Context, owner, name string, onS
 	status("fetching settings...")
 	repo, err := p.fetchRepoSettings(ctx, owner, name)
 	if err != nil {
-		if errors.Is(err, gh.ErrNotFound) {
+		if errors.Is(err, glab.ErrNotFound) {
 			return &CurrentState{Owner: owner, Name: name, IsNew: true}, nil
 		}
 		return nil, err
@@ -126,7 +126,7 @@ func (p *Processor) FetchRepository(ctx context.Context, owner, name string, onS
 		status("fetching commit message settings...")
 		s, err := p.fetchCommitMessageSettings(ctx, owner, name)
 		if err != nil {
-			if errors.Is(err, gh.ErrNotFound) || errors.Is(err, gh.ErrForbidden) {
+			if errors.Is(err, glab.ErrNotFound) || errors.Is(err, glab.ErrForbidden) {
 				return nil
 			}
 			return fmt.Errorf("fetch commit message settings for %s/%s: %w", owner, name, err)
@@ -141,7 +141,7 @@ func (p *Processor) FetchRepository(ctx context.Context, owner, name string, onS
 		status("fetching release immutability...")
 		v, err := p.fetchReleaseImmutability(ctx, owner, name)
 		if err != nil {
-			if errors.Is(err, gh.ErrNotFound) || errors.Is(err, gh.ErrForbidden) {
+			if errors.Is(err, glab.ErrNotFound) || errors.Is(err, glab.ErrForbidden) {
 				return nil
 			}
 			return fmt.Errorf("fetch release immutability for %s/%s: %w", owner, name, err)
@@ -157,7 +157,7 @@ func (p *Processor) FetchRepository(ctx context.Context, owner, name string, onS
 		status("fetching vulnerability alerts...")
 		v, err := p.fetchVulnerabilityAlerts(ctx, owner, name)
 		if err != nil {
-			if errors.Is(err, gh.ErrForbidden) {
+			if errors.Is(err, glab.ErrForbidden) {
 				return nil
 			}
 			return fmt.Errorf("fetch vulnerability alerts for %s/%s: %w", owner, name, err)
@@ -172,7 +172,7 @@ func (p *Processor) FetchRepository(ctx context.Context, owner, name string, onS
 		status("fetching automated security fixes...")
 		v, err := p.fetchAutomatedSecurityFixes(ctx, owner, name)
 		if err != nil {
-			if errors.Is(err, gh.ErrForbidden) {
+			if errors.Is(err, glab.ErrForbidden) {
 				return nil
 			}
 			return fmt.Errorf("fetch automated security fixes for %s/%s: %w", owner, name, err)
@@ -186,7 +186,7 @@ func (p *Processor) FetchRepository(ctx context.Context, owner, name string, onS
 		status("fetching private vulnerability reporting...")
 		v, err := p.fetchPrivateVulnerabilityReporting(ctx, owner, name)
 		if err != nil {
-			if errors.Is(err, gh.ErrForbidden) {
+			if errors.Is(err, glab.ErrForbidden) {
 				return nil
 			}
 			return fmt.Errorf("fetch private vulnerability reporting for %s/%s: %w", owner, name, err)
@@ -231,7 +231,7 @@ func (p *Processor) fetchRepoSettings(ctx context.Context, owner, name string) (
 	if err != nil {
 		// gh repo view returns GraphQL error for non-existent repos, not REST 404
 		if isRepoNotFound(err) {
-			return nil, gh.ErrNotFound
+			return nil, glab.ErrNotFound
 		}
 		return nil, fmt.Errorf("fetch repo %s/%s: %w", owner, name, err)
 	}
@@ -374,7 +374,7 @@ func (p *Processor) fetchVulnerabilityAlerts(ctx context.Context, owner, name st
 		"api", fmt.Sprintf("repos/%s/%s/vulnerability-alerts", owner, name),
 	)
 	if err != nil {
-		if errors.Is(err, gh.ErrNotFound) {
+		if errors.Is(err, glab.ErrNotFound) {
 			return false, nil
 		}
 		return false, err
@@ -391,7 +391,7 @@ func (p *Processor) fetchAutomatedSecurityFixes(ctx context.Context, owner, name
 		"api", fmt.Sprintf("repos/%s/%s/automated-security-fixes", owner, name),
 	)
 	if err != nil {
-		if errors.Is(err, gh.ErrNotFound) {
+		if errors.Is(err, glab.ErrNotFound) {
 			return false, nil
 		}
 		return false, err
@@ -412,7 +412,7 @@ func (p *Processor) fetchPrivateVulnerabilityReporting(ctx context.Context, owne
 		"api", fmt.Sprintf("repos/%s/%s/private-vulnerability-reporting", owner, name),
 	)
 	if err != nil {
-		if errors.Is(err, gh.ErrNotFound) {
+		if errors.Is(err, glab.ErrNotFound) {
 			return false, nil
 		}
 		return false, err
@@ -527,7 +527,7 @@ func (p *Processor) fetchRulesets(ctx context.Context, owner, name string) (map[
 	)
 	if err != nil {
 		// 404/403 means rulesets not available (e.g., free plan private repo, GHES without rulesets)
-		if errors.Is(err, gh.ErrNotFound) || errors.Is(err, gh.ErrForbidden) {
+		if errors.Is(err, glab.ErrNotFound) || errors.Is(err, glab.ErrForbidden) {
 			return make(map[string]*CurrentRuleset), nil
 		}
 		// All other errors (429, 5xx) propagate to prevent false diffs
@@ -904,7 +904,7 @@ func (p *Processor) fetchActionsSettings(ctx context.Context, owner, name string
 	// 1. Actions permissions (enabled + allowed_actions)
 	out, err := p.runner.Run(ctx, "api", fullName+"/actions/permissions")
 	if err != nil {
-		if errors.Is(err, gh.ErrNotFound) {
+		if errors.Is(err, glab.ErrNotFound) {
 			return result, nil // Actions API not available for this repo
 		}
 		return result, fmt.Errorf("fetch actions permissions for %s/%s: %w", owner, name, err)
@@ -923,7 +923,7 @@ func (p *Processor) fetchActionsSettings(ctx context.Context, owner, name string
 
 	// 2. Workflow permissions (GITHUB_TOKEN defaults)
 	out, err = p.runner.Run(ctx, "api", fullName+"/actions/permissions/workflow")
-	if err != nil && !errors.Is(err, gh.ErrNotFound) {
+	if err != nil && !errors.Is(err, glab.ErrNotFound) {
 		return result, fmt.Errorf("fetch actions workflow permissions for %s/%s: %w", owner, name, err)
 	}
 	if err == nil {
@@ -940,7 +940,7 @@ func (p *Processor) fetchActionsSettings(ctx context.Context, owner, name string
 	// 3. Selected actions (only when allowed_actions == "selected")
 	if result.AllowedActions == "selected" {
 		out, err = p.runner.Run(ctx, "api", fullName+"/actions/permissions/selected-actions")
-		if err != nil && !errors.Is(err, gh.ErrNotFound) {
+		if err != nil && !errors.Is(err, glab.ErrNotFound) {
 			return result, fmt.Errorf("fetch actions selected-actions for %s/%s: %w", owner, name, err)
 		}
 		if err == nil {
@@ -961,7 +961,7 @@ func (p *Processor) fetchActionsSettings(ctx context.Context, owner, name string
 
 	// 4. Fork PR approval (may 404 on user-owned repos or 422 on private repos — ignore gracefully)
 	out, err = p.runner.Run(ctx, "api", fullName+"/actions/permissions/fork-pr-contributor-approval")
-	if err != nil && !errors.Is(err, gh.ErrNotFound) && !errors.Is(err, gh.ErrValidation) {
+	if err != nil && !errors.Is(err, glab.ErrNotFound) && !errors.Is(err, glab.ErrValidation) {
 		return result, fmt.Errorf("fetch actions fork-pr-approval for %s/%s: %w", owner, name, err)
 	}
 	if err == nil {
@@ -980,7 +980,7 @@ func (p *Processor) fetchActionsSettings(ctx context.Context, owner, name string
 // gh repo view uses GraphQL which returns "Could not resolve to a Repository"
 // instead of a REST 404.
 func isRepoNotFound(err error) bool {
-	if errors.Is(err, gh.ErrNotFound) {
+	if errors.Is(err, glab.ErrNotFound) {
 		return true
 	}
 	msg := err.Error()
@@ -993,7 +993,7 @@ func isRepoNotFound(err error) bool {
 // inaccessible due to permissions, plan restrictions, or non-existence. All
 // other errors (network, timeout, 5xx) are propagated.
 func isIgnorableSubresourceError(err error) bool {
-	return errors.Is(err, gh.ErrNotFound) ||
-		errors.Is(err, gh.ErrForbidden) ||
-		errors.Is(err, gh.ErrValidation)
+	return errors.Is(err, glab.ErrNotFound) ||
+		errors.Is(err, glab.ErrForbidden) ||
+		errors.Is(err, glab.ErrValidation)
 }

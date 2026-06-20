@@ -8,7 +8,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/babarot/gh-infra/internal/fileset"
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/repository"
 	"github.com/babarot/gh-infra/internal/ui"
@@ -56,7 +56,7 @@ func Plan(opts PlanOptions) (*PlanResult, error) {
 		return nil, err
 	}
 
-	runner := gh.NewRunner(false)
+	runner := glab.NewRunner(false)
 	sourceResolver := manifest.NewSourceResolver(func(ctx context.Context, args ...string) ([]byte, error) {
 		return runner.Run(ctx, args...)
 	})

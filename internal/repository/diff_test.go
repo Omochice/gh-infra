@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 )
 
@@ -1829,7 +1829,7 @@ func TestDiff_Rulesets_UpdatePullRequest(t *testing.T) {
 // ─── Rulesets diff WITH resolver ───
 
 func TestDiff_Rulesets_BypassActorsEqual(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	resolver := manifest.NewResolver(mock, "org")
 
 	desired := baseDesired()
@@ -1864,7 +1864,7 @@ func TestDiff_Rulesets_BypassActorsEqual(t *testing.T) {
 }
 
 func TestDiff_Rulesets_BypassActorsChanged(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	resolver := manifest.NewResolver(mock, "org")
 
 	desired := baseDesired()
@@ -1900,7 +1900,7 @@ func TestDiff_Rulesets_BypassActorsChanged(t *testing.T) {
 }
 
 func TestDiff_Rulesets_StatusChecksEqual(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api apps/github-actions": []byte(`{"id":15368}`),
 		},
@@ -1946,7 +1946,7 @@ func TestDiff_Rulesets_StatusChecksEqual(t *testing.T) {
 }
 
 func TestDiff_Rulesets_StatusChecksNoApp(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	resolver := manifest.NewResolver(mock, "org")
 
 	desired := baseDesired()
@@ -1988,7 +1988,7 @@ func TestDiff_Rulesets_StatusChecksNoApp(t *testing.T) {
 }
 
 func TestDiff_Rulesets_StatusChecksChanged(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api apps/github-actions": []byte(`{"id":15368}`),
 		},

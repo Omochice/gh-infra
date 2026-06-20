@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/parallel"
 )
@@ -1225,13 +1225,13 @@ func wrapError(err error, repo, field string) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, gh.ErrNotFound) {
+	if errors.Is(err, glab.ErrNotFound) {
 		return fmt.Errorf("%s not found", repo)
 	}
-	if errors.Is(err, gh.ErrForbidden) {
+	if errors.Is(err, glab.ErrForbidden) {
 		return fmt.Errorf("no permission to edit %s: check token scopes", repo)
 	}
-	if errors.Is(err, gh.ErrValidation) {
+	if errors.Is(err, glab.ErrValidation) {
 		return fmt.Errorf("validation failed for %s %s: %w", repo, field, err)
 	}
 	return fmt.Errorf("update %s %s: %w", repo, field, err)

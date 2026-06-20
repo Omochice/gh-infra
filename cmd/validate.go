@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/ui"
 )
@@ -35,7 +35,7 @@ func runValidate(args []string, failOnUnknown bool) error {
 
 	p := ui.NewStandardPrinter()
 
-	runner := gh.NewRunner(false)
+	runner := glab.NewRunner(false)
 	sourceResolver := manifest.NewSourceResolver(func(ctx context.Context, args ...string) ([]byte, error) {
 		return runner.Run(ctx, args...)
 	})

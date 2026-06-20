@@ -7,7 +7,7 @@ import (
 
 	goyaml "github.com/goccy/go-yaml"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/importer"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/parallel"
@@ -25,7 +25,7 @@ func Import(args []string) error {
 
 	p := ui.NewStandardPrinter()
 
-	runner := gh.NewRunner(false)
+	runner := glab.NewRunner(false)
 	resolver := manifest.NewResolver(runner, targets[0].Target.Owner)
 	eng := newEngine(runner, resolver, p)
 

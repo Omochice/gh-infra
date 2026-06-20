@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/babarot/gh-infra/internal/fileset"
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 )
 
 // helper to call planImportEntry with default repo values for tests that don't need them.
-func callPlan(ctx context.Context, runner gh.Runner, fullName string, file manifest.FileEntry, doc *manifest.FileDocument, repoCount int) Change {
+func callPlan(ctx context.Context, runner glab.Runner, fullName string, file manifest.FileEntry, doc *manifest.FileDocument, repoCount int) Change {
 	repo := manifest.FileSetRepository{Name: "repo"}
 	return planImportEntry(ctx, runner, fullName, file, importEntryContext{
 		Doc:       doc,
@@ -23,7 +23,7 @@ func callPlan(ctx context.Context, runner gh.Runner, fullName string, file manif
 }
 
 // callPlanShared is like callPlan but marks the source as shared.
-func callPlanShared(ctx context.Context, runner gh.Runner, fullName string, file manifest.FileEntry, doc *manifest.FileDocument, repoCount int) Change {
+func callPlanShared(ctx context.Context, runner glab.Runner, fullName string, file manifest.FileEntry, doc *manifest.FileDocument, repoCount int) Change {
 	repo := manifest.FileSetRepository{Name: "repo"}
 	return planImportEntry(ctx, runner, fullName, file, importEntryContext{
 		Doc:       doc,
@@ -278,7 +278,7 @@ func TestPlanImportEntry_TemplateSyntaxImportsLiteralDiff(t *testing.T) {
 		},
 		SourcePath: "/tmp/manifest.yaml",
 	}
-	runner := &gh.MockRunner{
+	runner := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/org/repo/contents/go.mod": []byte(`{"content":"` + base64.StdEncoding.EncodeToString([]byte("module github.com/org/repo\n\ngo 1.27.0\n\nrequire example.com/foo v1.2.3\n")) + `","encoding":"base64"}`),
 		},
@@ -316,7 +316,7 @@ func TestPlanImportEntry_ChangedVarsPlaceholderSkips(t *testing.T) {
 		},
 		SourcePath: "/tmp/manifest.yaml",
 	}
-	runner := &gh.MockRunner{
+	runner := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/org/repo/contents/Makefile": []byte(`{"content":"` + base64.StdEncoding.EncodeToString([]byte("GO_VERSION=1.27.3\nTOOL=new\n")) + `","encoding":"base64"}`),
 		},
@@ -346,7 +346,7 @@ func TestPlanImportEntry_TemplateLineLiteralChangeAroundPlaceholder(t *testing.T
 		},
 		SourcePath: "/tmp/manifest.yaml",
 	}
-	runner := &gh.MockRunner{
+	runner := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/org/repo/contents/.gitignore": []byte(`{"content":"` + base64.StdEncoding.EncodeToString([]byte("repo*\ndist\ncoverage.out\n")) + `","encoding":"base64"}`),
 		},

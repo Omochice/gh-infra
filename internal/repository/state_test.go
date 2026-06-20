@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 )
 
 func TestNewProcessor(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	p := NewProcessor(mock, nil)
 	if p == nil {
 		t.Fatal("expected non-nil Processor")
@@ -24,7 +24,7 @@ func TestNewProcessor(t *testing.T) {
 }
 
 func TestFetchRepository(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"repo view myorg/myrepo --json description,homepageUrl,visibility,isArchived,repositoryTopics,hasIssuesEnabled,hasProjectsEnabled,hasWikiEnabled,hasDiscussionsEnabled,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,deleteBranchOnMerge,defaultBranchRef": []byte(`{
 				"description": "A test repo",
@@ -160,7 +160,7 @@ func TestFetchRepository(t *testing.T) {
 }
 
 func TestFetchRepository_RepoSettingsError(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Errors: map[string]error{
 			"repo view myorg/myrepo --json description,homepageUrl,visibility,isArchived,repositoryTopics,hasIssuesEnabled,hasProjectsEnabled,hasWikiEnabled,hasDiscussionsEnabled,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,deleteBranchOnMerge,defaultBranchRef": fmt.Errorf("not found"),
 		},
@@ -178,7 +178,7 @@ func TestFetchRepository_RepoSettingsError(t *testing.T) {
 
 func TestFetchSecrets(t *testing.T) {
 	t.Run("multiple secrets", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: map[string][]byte{
 				"secret list --repo myorg/myrepo --json name --jq .[].name": []byte("SECRET1\nSECRET2\nSECRET3"),
 			},
@@ -197,7 +197,7 @@ func TestFetchSecrets(t *testing.T) {
 	})
 
 	t.Run("empty response", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: map[string][]byte{
 				"secret list --repo myorg/myrepo --json name --jq .[].name": []byte(""),
 			},
@@ -213,9 +213,9 @@ func TestFetchSecrets(t *testing.T) {
 	})
 
 	t.Run("permission error returns nil", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Errors: map[string]error{
-				"secret list --repo myorg/myrepo --json name --jq .[].name": gh.ErrForbidden,
+				"secret list --repo myorg/myrepo --json name --jq .[].name": glab.ErrForbidden,
 			},
 		}
 		p := NewProcessor(mock, nil)
@@ -229,7 +229,7 @@ func TestFetchSecrets(t *testing.T) {
 	})
 
 	t.Run("unexpected error propagates", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Errors: map[string]error{
 				"secret list --repo myorg/myrepo --json name --jq .[].name": fmt.Errorf("network timeout"),
 			},
@@ -244,7 +244,7 @@ func TestFetchSecrets(t *testing.T) {
 
 func TestFetchVariables(t *testing.T) {
 	t.Run("multiple variables", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: map[string][]byte{
 				"variable list --repo myorg/myrepo --json name,value": []byte(`[{"name":"VAR1","value":"val1"},{"name":"VAR2","value":"val2"}]`),
 			},
@@ -266,7 +266,7 @@ func TestFetchVariables(t *testing.T) {
 	})
 
 	t.Run("empty array", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: map[string][]byte{
 				"variable list --repo myorg/myrepo --json name,value": []byte(`[]`),
 			},
@@ -282,9 +282,9 @@ func TestFetchVariables(t *testing.T) {
 	})
 
 	t.Run("permission error returns nil", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Errors: map[string]error{
-				"variable list --repo myorg/myrepo --json name,value": gh.ErrForbidden,
+				"variable list --repo myorg/myrepo --json name,value": glab.ErrForbidden,
 			},
 		}
 		p := NewProcessor(mock, nil)
@@ -298,7 +298,7 @@ func TestFetchVariables(t *testing.T) {
 	})
 
 	t.Run("unexpected error propagates", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Errors: map[string]error{
 				"variable list --repo myorg/myrepo --json name,value": fmt.Errorf("network timeout"),
 			},
@@ -312,7 +312,7 @@ func TestFetchVariables(t *testing.T) {
 }
 
 func TestFetchCommitMessageSettings_NullValues(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo --jq {squash_merge_commit_title,squash_merge_commit_message,merge_commit_title,merge_commit_message,allow_auto_merge,has_pull_requests,pull_request_creation_policy}": []byte(`{
 				"squash_merge_commit_title": null,
@@ -392,10 +392,10 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo --jq {squash_merge_commit_title,squash_merge_commit_message,merge_commit_title,merge_commit_message,allow_auto_merge,has_pull_requests,pull_request_creation_policy}")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
-				"api repos/myorg/myrepo --jq {squash_merge_commit_title,squash_merge_commit_message,merge_commit_title,merge_commit_message,allow_auto_merge,has_pull_requests,pull_request_creation_policy}": fmt.Errorf("%w: api error", gh.ErrNotFound),
+				"api repos/myorg/myrepo --jq {squash_merge_commit_title,squash_merge_commit_message,merge_commit_title,merge_commit_message,allow_auto_merge,has_pull_requests,pull_request_creation_policy}": fmt.Errorf("%w: api error", glab.ErrNotFound),
 			},
 		}
 		p := NewProcessor(mock, nil)
@@ -413,10 +413,10 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo/immutable-releases")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
-				"api repos/myorg/myrepo/immutable-releases": fmt.Errorf("%w: api error", gh.ErrForbidden),
+				"api repos/myorg/myrepo/immutable-releases": fmt.Errorf("%w: api error", glab.ErrForbidden),
 			},
 		}
 		p := NewProcessor(mock, nil)
@@ -434,7 +434,7 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo --jq {squash_merge_commit_title,squash_merge_commit_message,merge_commit_title,merge_commit_message,allow_auto_merge,has_pull_requests,pull_request_creation_policy}")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
 				"api repos/myorg/myrepo --jq {squash_merge_commit_title,squash_merge_commit_message,merge_commit_title,merge_commit_message,allow_auto_merge,has_pull_requests,pull_request_creation_policy}": fmt.Errorf("internal server error"),
@@ -455,7 +455,7 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo/immutable-releases")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
 				"api repos/myorg/myrepo/immutable-releases": fmt.Errorf("internal server error"),
@@ -472,7 +472,7 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 	})
 
 	t.Run("vulnerability alerts 204 means enabled", func(t *testing.T) {
-		mock := &gh.MockRunner{Responses: baseResponses}
+		mock := &glab.MockRunner{Responses: baseResponses}
 		p := NewProcessor(mock, nil)
 		state, err := p.FetchRepository(context.Background(), "myorg", "myrepo", nil)
 		if err != nil {
@@ -488,10 +488,10 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo/vulnerability-alerts")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
-				"api repos/myorg/myrepo/vulnerability-alerts": fmt.Errorf("%w: api error", gh.ErrNotFound),
+				"api repos/myorg/myrepo/vulnerability-alerts": fmt.Errorf("%w: api error", glab.ErrNotFound),
 			},
 		}
 		p := NewProcessor(mock, nil)
@@ -509,10 +509,10 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo/vulnerability-alerts")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
-				"api repos/myorg/myrepo/vulnerability-alerts": fmt.Errorf("%w: api error", gh.ErrForbidden),
+				"api repos/myorg/myrepo/vulnerability-alerts": fmt.Errorf("%w: api error", glab.ErrForbidden),
 			},
 		}
 		p := NewProcessor(mock, nil)
@@ -530,7 +530,7 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo/vulnerability-alerts")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
 				"api repos/myorg/myrepo/vulnerability-alerts": fmt.Errorf("internal server error"),
@@ -551,10 +551,10 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo/automated-security-fixes")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
-				"api repos/myorg/myrepo/automated-security-fixes": fmt.Errorf("%w: api error", gh.ErrNotFound),
+				"api repos/myorg/myrepo/automated-security-fixes": fmt.Errorf("%w: api error", glab.ErrNotFound),
 			},
 		}
 		p := NewProcessor(mock, nil)
@@ -572,7 +572,7 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo/automated-security-fixes")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
 				"api repos/myorg/myrepo/automated-security-fixes": fmt.Errorf("internal server error"),
@@ -593,7 +593,7 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		responses["api repos/myorg/myrepo/private-vulnerability-reporting"] = []byte(`{"enabled": true}`)
 
-		mock := &gh.MockRunner{Responses: responses}
+		mock := &glab.MockRunner{Responses: responses}
 		p := NewProcessor(mock, nil)
 		state, err := p.FetchRepository(context.Background(), "myorg", "myrepo", nil)
 		if err != nil {
@@ -609,7 +609,7 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 		maps.Copy(responses, baseResponses)
 		delete(responses, "api repos/myorg/myrepo/private-vulnerability-reporting")
 
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: responses,
 			Errors: map[string]error{
 				"api repos/myorg/myrepo/private-vulnerability-reporting": fmt.Errorf("internal server error"),
@@ -628,7 +628,7 @@ func TestFetchRepoSettings_FetchErrorHandling(t *testing.T) {
 
 func TestFetchBranchProtection_MultipleBranches(t *testing.T) {
 	// 5 protected branches; ensure all are fetched and returned correctly.
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo/branches --jq [.[] | select(.protected == true) | .name]": []byte(`["main","develop","release/1","release/2","release/3"]`),
 			"api repos/myorg/myrepo/branches/main/protection":                                 []byte(`{"required_pull_request_reviews":{"required_approving_review_count":1}}`),
@@ -668,13 +668,13 @@ func TestFetchBranchProtection_MultipleBranches(t *testing.T) {
 
 func TestFetchBranchProtection_IndividualFailureSkipped(t *testing.T) {
 	// Two branches, one fetch fails. The failure must not abort the whole fetch.
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo/branches --jq [.[] | select(.protected == true) | .name]": []byte(`["main","broken"]`),
 			"api repos/myorg/myrepo/branches/main/protection":                                 []byte(`{"required_pull_request_reviews":{"required_approving_review_count":1}}`),
 		},
 		Errors: map[string]error{
-			"api repos/myorg/myrepo/branches/broken/protection": fmt.Errorf("%w: not configured", gh.ErrNotFound),
+			"api repos/myorg/myrepo/branches/broken/protection": fmt.Errorf("%w: not configured", glab.ErrNotFound),
 		},
 	}
 
@@ -696,7 +696,7 @@ func TestFetchBranchProtection_IndividualFailureSkipped(t *testing.T) {
 
 func TestFetchRulesets_MultipleRulesets(t *testing.T) {
 	// 3 rulesets; ensure all are fetched and returned correctly.
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo/rulesets --paginate": []byte(`[
 				{"id":1,"name":"protect-main","source_type":"Repository"},
@@ -726,7 +726,7 @@ func TestFetchRulesets_MultipleRulesets(t *testing.T) {
 
 func TestFetchRulesets_IndividualFailureSkipped(t *testing.T) {
 	// Two rulesets, one fetch fails. The failure must not abort the whole fetch.
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo/rulesets --paginate": []byte(`[
 				{"id":1,"name":"ok","source_type":"Repository"},
@@ -735,7 +735,7 @@ func TestFetchRulesets_IndividualFailureSkipped(t *testing.T) {
 			"api repos/myorg/myrepo/rulesets/1": []byte(`{"id":1,"name":"ok","target":"branch","enforcement":"active"}`),
 		},
 		Errors: map[string]error{
-			"api repos/myorg/myrepo/rulesets/2": fmt.Errorf("%w: denied", gh.ErrForbidden),
+			"api repos/myorg/myrepo/rulesets/2": fmt.Errorf("%w: denied", glab.ErrForbidden),
 		},
 	}
 
@@ -754,7 +754,7 @@ func TestFetchRulesets_IndividualFailureSkipped(t *testing.T) {
 
 func TestFetchRulesets_SkipsOrgAndEnterpriseSource(t *testing.T) {
 	// Org/Enterprise-level rulesets should be filtered out before per-ruleset fetch.
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo/rulesets --paginate": []byte(`[
 				{"id":1,"name":"repo-level","source_type":"Repository"},
@@ -776,7 +776,7 @@ func TestFetchRulesets_SkipsOrgAndEnterpriseSource(t *testing.T) {
 }
 
 func TestFetchActionsSettings(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo/actions/permissions": []byte(
 				`{"enabled":true,"allowed_actions":"all","sha_pinning_required":true}`,
@@ -836,7 +836,7 @@ func TestNormalizeDueOn(t *testing.T) {
 
 func TestFetchMilestones(t *testing.T) {
 	t.Run("parses milestones", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: map[string][]byte{
 				"api repos/myorg/myrepo/milestones?state=all&per_page=100 --paginate": []byte(`[
 					{"number":1,"title":"v1.0","description":"First release","state":"open","due_on":"2026-06-01T00:00:00Z"},
@@ -863,9 +863,9 @@ func TestFetchMilestones(t *testing.T) {
 	})
 
 	t.Run("permission error returns nil", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Errors: map[string]error{
-				"api repos/myorg/myrepo/milestones?state=all&per_page=100 --paginate": gh.ErrForbidden,
+				"api repos/myorg/myrepo/milestones?state=all&per_page=100 --paginate": glab.ErrForbidden,
 			},
 		}
 		p := NewProcessor(mock, nil)
@@ -879,7 +879,7 @@ func TestFetchMilestones(t *testing.T) {
 	})
 
 	t.Run("unexpected error propagates", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Errors: map[string]error{
 				"api repos/myorg/myrepo/milestones?state=all&per_page=100 --paginate": fmt.Errorf("network timeout"),
 			},
@@ -892,7 +892,7 @@ func TestFetchMilestones(t *testing.T) {
 	})
 
 	t.Run("empty array", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: map[string][]byte{
 				"api repos/myorg/myrepo/milestones?state=all&per_page=100 --paginate": []byte(`[]`),
 			},

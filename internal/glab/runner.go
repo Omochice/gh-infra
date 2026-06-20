@@ -1,4 +1,4 @@
-package gh
+package glab
 
 import (
 	"bytes"
@@ -19,36 +19,40 @@ const (
 	defaultRetryDelay = 1 * time.Second
 )
 
-// Runner abstracts gh command execution for testability.
+// Runner abstracts glab command execution for testability.
 type Runner interface {
 	Run(ctx context.Context, args ...string) ([]byte, error)
-	// RunWithStdin executes a gh command with body as stdin (for --input - usage).
+	// RunWithStdin executes a glab command with body as stdin (for --input - usage).
 	RunWithStdin(ctx context.Context, body []byte, args ...string) ([]byte, error)
 }
 
-// GHRunner executes gh commands as subprocesses with automatic retry.
-type GHRunner struct {
+// GlabRunner executes glab commands as subprocesses with automatic retry.
+//
+// Authentication is fully delegated to glab: this tool never reads, stores, or
+// forwards a token. Whatever credentials `glab auth login` configured are what
+// the subprocess uses.
+type GlabRunner struct {
 	DryRun     bool
 	MaxRetries uint
 }
 
-func NewRunner(dryRun bool) *GHRunner {
-	return &GHRunner{
+func NewRunner(dryRun bool) *GlabRunner {
+	return &GlabRunner{
 		DryRun:     dryRun,
 		MaxRetries: defaultMaxRetries,
 	}
 }
 
-func (r *GHRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
+func (r *GlabRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
 	return r.runInternal(ctx, nil, args)
 }
 
-func (r *GHRunner) RunWithStdin(ctx context.Context, body []byte, args ...string) ([]byte, error) {
+func (r *GlabRunner) RunWithStdin(ctx context.Context, body []byte, args ...string) ([]byte, error) {
 	return r.runInternal(ctx, body, args)
 }
 
-func (r *GHRunner) runInternal(ctx context.Context, body []byte, args []string) ([]byte, error) {
-	cmdStr := "gh " + strings.Join(args, " ")
+func (r *GlabRunner) runInternal(ctx context.Context, body []byte, args []string) ([]byte, error) {
+	cmdStr := "glab " + strings.Join(args, " ")
 
 	if r.DryRun {
 		logger.Info("dry-run", "cmd", cmdStr)
@@ -80,10 +84,10 @@ func (r *GHRunner) runInternal(ctx context.Context, body []byte, args []string) 
 	return out, err
 }
 
-func (r *GHRunner) exec(ctx context.Context, body []byte, args []string, cmdStr string) ([]byte, error) {
+func (r *GlabRunner) exec(ctx context.Context, body []byte, args []string, cmdStr string) ([]byte, error) {
 	logger.Debug("exec", "cmd", cmdStr)
 
-	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd := exec.CommandContext(ctx, "glab", args...)
 	if body != nil {
 		cmd.Stdin = bytes.NewReader(body)
 	}
@@ -111,7 +115,7 @@ func (r *GHRunner) exec(ctx context.Context, body []byte, args []string, cmdStr 
 		return outBuf.Bytes(), nil
 	}
 
-	// Non-retryable: gh not installed
+	// Non-retryable: glab not installed
 	if errors.Is(runErr, exec.ErrNotFound) {
 		return nil, retry.Unrecoverable(ErrNotInstalled)
 	}
@@ -128,8 +132,9 @@ func (r *GHRunner) exec(ctx context.Context, body []byte, args []string, cmdStr 
 func buildCommandError(cmdStr string, exitCode int, stdout, stderr string) error {
 	// Auth failures are emitted as plain stderr text, so detect them before
 	// attempting API error normalization.
-	if strings.Contains(stderr, "not logged in") ||
-		strings.Contains(stderr, "gh auth login") {
+	if strings.Contains(stderr, "no token provided") ||
+		strings.Contains(stderr, "not authenticated") ||
+		strings.Contains(stderr, "glab auth login") {
 		return retry.Unrecoverable(ErrNotAuthed)
 	}
 
@@ -160,7 +165,7 @@ func buildCommandError(cmdStr string, exitCode int, stdout, stderr string) error
 			return exitErr
 		}
 		return retry.Unrecoverable(fmt.Errorf("%w: %w", ErrForbidden, exitErr))
-	case 422:
+	case 400, 422:
 		return retry.Unrecoverable(fmt.Errorf("%w: %w", ErrValidation, exitErr))
 	default:
 		return exitErr
@@ -168,11 +173,11 @@ func buildCommandError(cmdStr string, exitCode int, stdout, stderr string) error
 }
 
 func parseAPIErrorFromStreams(stdout, stderr string) *APIError {
-	// `gh api` emits the raw JSON response body on stdout and a derived
+	// `glab api` emits the raw JSON response body on stdout and a derived
 	// human-readable summary on stderr.  Prefer stdout because it carries
-	// structured fields (message, status, errors) that can be parsed
-	// without heuristics, then fall back to stderr for plain `gh` commands
-	// that only report errors there.
+	// structured fields (message, error) that can be parsed without
+	// heuristics, then fall back to stderr for plain `glab` commands that
+	// only report errors there.
 	if apiErr := tryParseAPIError(stdout); apiErr != nil {
 		return apiErr
 	}

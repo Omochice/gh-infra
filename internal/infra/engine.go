@@ -2,7 +2,7 @@ package infra
 
 import (
 	"github.com/babarot/gh-infra/internal/fileset"
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/repository"
 	"github.com/babarot/gh-infra/internal/ui"
@@ -15,7 +15,7 @@ type engine struct {
 	printer ui.Printer
 }
 
-func newEngine(runner gh.Runner, resolver *manifest.Resolver, printer ui.Printer) *engine {
+func newEngine(runner glab.Runner, resolver *manifest.Resolver, printer ui.Printer) *engine {
 	return &engine{
 		repo:    repository.NewProcessor(runner, resolver),
 		file:    fileset.NewProcessor(runner, printer),

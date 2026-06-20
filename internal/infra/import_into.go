@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/babarot/gh-infra/internal/fileset"
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/importer"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/ui"
@@ -147,7 +147,7 @@ func (d *ImportDiff) Write() error {
 func ImportInto(args []string, into string) (*ImportDiff, error) {
 	printer := ui.NewStandardPrinter()
 
-	runner := gh.NewRunner(false)
+	runner := glab.NewRunner(false)
 	sourceResolver := manifest.NewSourceResolver(func(ctx context.Context, args ...string) ([]byte, error) {
 		return runner.Run(ctx, args...)
 	})

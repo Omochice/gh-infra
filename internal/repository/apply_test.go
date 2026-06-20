@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/ui"
 )
@@ -64,7 +64,7 @@ func TestApplyStatusTarget(t *testing.T) {
 }
 
 func TestApplyRepoDescription(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -97,7 +97,7 @@ func TestApplyRepoDescription(t *testing.T) {
 }
 
 func TestApplyHomepage(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -123,7 +123,7 @@ func TestApplyHomepage(t *testing.T) {
 }
 
 func TestApplyVisibility(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -149,7 +149,7 @@ func TestApplyVisibility(t *testing.T) {
 }
 
 func TestApplyTopics(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"repo view myorg/myrepo --json repositoryTopics --jq .repositoryTopics // [] | .[].name": []byte("old-topic\nkeep-topic\n"),
 		},
@@ -202,7 +202,7 @@ func TestApplyTopics(t *testing.T) {
 }
 
 func TestApplyFeatureToggle(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -248,7 +248,7 @@ func TestApplySecurityFields(t *testing.T) {
 			{"disable", false, "DELETE"},
 		} {
 			t.Run(tt.name+"/"+sub.name, func(t *testing.T) {
-				mock := &gh.MockRunner{}
+				mock := &glab.MockRunner{}
 				proc := NewProcessor(mock, nil)
 
 				repo := newTestRepo("myorg", "myrepo")
@@ -294,7 +294,7 @@ func TestApplyRepoSetting_BoolTypeAssertionError(t *testing.T) {
 
 	for _, field := range boolFields {
 		t.Run(field, func(t *testing.T) {
-			mock := &gh.MockRunner{}
+			mock := &glab.MockRunner{}
 			proc := NewProcessor(mock, nil)
 
 			repo := newTestRepo("myorg", "myrepo")
@@ -323,12 +323,12 @@ func TestApplyRepoSetting_BoolTypeAssertionError(t *testing.T) {
 }
 
 func TestApplyWithErrNotFound(t *testing.T) {
-	notFoundErr := fmt.Errorf("%w: %w", gh.ErrNotFound, &gh.ExitError{
+	notFoundErr := fmt.Errorf("%w: %w", glab.ErrNotFound, &glab.ExitError{
 		Cmd: "repo edit myorg/myrepo", ExitCode: 1,
-		APIError: &gh.APIError{Status: 404, Message: "Not Found"},
+		APIError: &glab.APIError{Status: 404, Message: "Not Found"},
 	})
 
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Errors: map[string]error{
 			"repo edit myorg/myrepo --description new desc": notFoundErr,
 		},
@@ -357,12 +357,12 @@ func TestApplyWithErrNotFound(t *testing.T) {
 }
 
 func TestApplyWithErrForbidden(t *testing.T) {
-	forbiddenErr := fmt.Errorf("%w: %w", gh.ErrForbidden, &gh.ExitError{
+	forbiddenErr := fmt.Errorf("%w: %w", glab.ErrForbidden, &glab.ExitError{
 		Cmd: "repo edit myorg/myrepo", ExitCode: 1,
-		APIError: &gh.APIError{Status: 403, Message: "Forbidden"},
+		APIError: &glab.APIError{Status: 403, Message: "Forbidden"},
 	})
 
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Errors: map[string]error{
 			"repo edit myorg/myrepo --description new desc": forbiddenErr,
 		},
@@ -391,12 +391,12 @@ func TestApplyWithErrForbidden(t *testing.T) {
 }
 
 func TestApplyWithErrValidation(t *testing.T) {
-	validationErr := fmt.Errorf("%w: %w", gh.ErrValidation, &gh.ExitError{
+	validationErr := fmt.Errorf("%w: %w", glab.ErrValidation, &glab.ExitError{
 		Cmd: "repo edit myorg/myrepo", ExitCode: 1,
-		APIError: &gh.APIError{Status: 422, Message: "Validation Failed"},
+		APIError: &glab.APIError{Status: 422, Message: "Validation Failed"},
 	})
 
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Errors: map[string]error{
 			"repo edit myorg/myrepo --description new desc": validationErr,
 		},
@@ -425,7 +425,7 @@ func TestApplyWithErrValidation(t *testing.T) {
 }
 
 func TestApplyVariableSet(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -455,7 +455,7 @@ func TestApplyVariableSet(t *testing.T) {
 }
 
 func TestApplySecretSet(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -485,7 +485,7 @@ func TestApplySecretSet(t *testing.T) {
 }
 
 func TestApplySkipsNoOp(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -508,7 +508,7 @@ func TestApplySkipsNoOp(t *testing.T) {
 }
 
 func TestApplyBranchProtection(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	reviews := 2
@@ -557,7 +557,7 @@ func TestApplyBranchProtection(t *testing.T) {
 }
 
 func TestApplyBranchProtection_Delete(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 	repo := newTestRepo("myorg", "myrepo")
 
@@ -593,7 +593,7 @@ func TestApplyBranchProtection_Delete(t *testing.T) {
 }
 
 func TestApplyBranchProtection_ChildrenAreDisplayOnly(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	reviews := 2
@@ -709,7 +709,7 @@ func TestBuildBranchProtectionPayload_NilReviews(t *testing.T) {
 }
 
 func TestUpdateRepoField(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	err := proc.updateRepoField(context.Background(), "myorg/myrepo", "merge_commit_title", "PR_TITLE")
@@ -747,7 +747,7 @@ func TestDerefBool(t *testing.T) {
 }
 
 func TestApplyRuleset_Create(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -803,7 +803,7 @@ func TestApplyRuleset_Create(t *testing.T) {
 func TestApplyRuleset_Update(t *testing.T) {
 	// Mock returns list of rulesets for ID resolution
 	listResp := `[{"id":42,"name":"protect-main","target":"branch"}]`
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo/rulesets": []byte(listResp),
 		},
@@ -854,7 +854,7 @@ func TestApplyRuleset_Update(t *testing.T) {
 }
 
 func TestApplyRuleset_Delete(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 	repo := newTestRepo("myorg", "myrepo")
 
@@ -922,7 +922,7 @@ func TestBuildRulesetPayload(t *testing.T) {
 	}
 
 	// Use a mock resolver that resolves "admin" → 5
-	mockRunner := &gh.MockRunner{}
+	mockRunner := &glab.MockRunner{}
 	resolver := manifest.NewResolver(mockRunner, "test-owner")
 	payload, err := buildRulesetPayload(context.Background(), rs, resolver)
 	if err != nil {
@@ -964,7 +964,7 @@ func TestBuildRulesetPayload(t *testing.T) {
 
 func TestResolveRulesetID_Ambiguous(t *testing.T) {
 	listResp := `[{"id":1,"name":"dup","target":"branch"},{"id":2,"name":"dup","target":"branch"}]`
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/o/r/rulesets": []byte(listResp),
 		},
@@ -986,7 +986,7 @@ func TestResolveRulesetID_Ambiguous(t *testing.T) {
 
 func TestResolveRulesetID_NotFound(t *testing.T) {
 	listResp := `[{"id":1,"name":"other","target":"branch"}]`
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/o/r/rulesets": []byte(listResp),
 		},
@@ -1007,7 +1007,7 @@ func TestResolveRulesetID_NotFound(t *testing.T) {
 }
 
 func TestBuildRulesetPayload_WithResolver(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api apps/github-actions": []byte(`{"id":15368}`),
 		},
@@ -1092,7 +1092,7 @@ func TestBuildRulesetPayload_WithResolver(t *testing.T) {
 }
 
 func TestApplyRepoPatch_BatchesSettings(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -1186,7 +1186,7 @@ func TestApplyRepoPatch_BatchesSettings(t *testing.T) {
 }
 
 func TestApplyRepoPatch_Empty(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -1202,7 +1202,7 @@ func TestApplyRepoPatch_Empty(t *testing.T) {
 }
 
 func TestApplyMergeStrategyBatch(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -1263,7 +1263,7 @@ func TestApplyMergeStrategyBatch(t *testing.T) {
 
 func TestApplyAllSettings_EmptyActions(t *testing.T) {
 	// actions: {} should not panic during new repo creation.
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -1277,7 +1277,7 @@ func TestApplyAllSettings_EmptyActions(t *testing.T) {
 }
 
 func TestApplyActionsPermissions_WithSHAPinningRequired(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	err := proc.applyActionsPermissions(context.Background(), "myorg", "myrepo", &manifest.Actions{
@@ -1320,7 +1320,7 @@ func TestApplyActionsPermissions_WithSHAPinningRequired(t *testing.T) {
 }
 
 func TestApplyActionsWorkflow(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	err := proc.applyActionsWorkflow(context.Background(), "myorg", "myrepo", &manifest.Actions{
@@ -1340,7 +1340,7 @@ func TestApplyActionsWorkflow(t *testing.T) {
 }
 
 func TestApplyActionsSelectedActions(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	err := proc.applyActionsSelectedActions(context.Background(), "myorg", "myrepo", &manifest.Actions{
@@ -1363,7 +1363,7 @@ func TestApplyActionsSelectedActions(t *testing.T) {
 }
 
 func TestApplyActionsSelectedActions_NilSelectedActions(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	err := proc.applyActionsSelectedActions(context.Background(), "myorg", "myrepo", &manifest.Actions{})
@@ -1376,7 +1376,7 @@ func TestApplyActionsSelectedActions_NilSelectedActions(t *testing.T) {
 }
 
 func TestApplyActionsForkPR(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	err := proc.applyActionsForkPR(context.Background(), "myorg", "myrepo", &manifest.Actions{
@@ -1395,7 +1395,7 @@ func TestApplyActionsForkPR(t *testing.T) {
 }
 
 func TestApplyActionsForkPR_Nil(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	err := proc.applyActionsForkPR(context.Background(), "myorg", "myrepo", &manifest.Actions{}, nil)
@@ -1408,7 +1408,7 @@ func TestApplyActionsForkPR_Nil(t *testing.T) {
 }
 
 func TestApplyActionsForkPR_RejectsPrivateRepo(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	err := proc.applyActionsForkPR(context.Background(), "myorg", "myrepo", &manifest.Actions{
@@ -1440,7 +1440,7 @@ func TestApplyActions_RoutesCorrectly(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mock := &gh.MockRunner{}
+			mock := &glab.MockRunner{}
 			proc := NewProcessor(mock, nil)
 
 			repo := newTestRepo("myorg", "myrepo")
@@ -1469,7 +1469,7 @@ func TestApplyActions_RoutesCorrectly(t *testing.T) {
 }
 
 func TestApplyMilestone_Create(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -1525,7 +1525,7 @@ func TestApplyMilestone_Create(t *testing.T) {
 }
 
 func TestApplyMilestone_Update(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo/milestones?state=all&per_page=100 --paginate": []byte(`[{"number":3,"title":"v1.0"}]`),
 		},
@@ -1566,7 +1566,7 @@ func TestApplyMilestone_Update(t *testing.T) {
 }
 
 func TestApplyMilestone_NotFoundInDesired(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -1592,7 +1592,7 @@ func TestApplyMilestone_NotFoundInDesired(t *testing.T) {
 
 func TestFindMilestoneNumber(t *testing.T) {
 	t.Run("found", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: map[string][]byte{
 				"api repos/myorg/myrepo/milestones?state=all&per_page=100 --paginate": []byte(`[{"number":1,"title":"v0.9"},{"number":5,"title":"v1.0"}]`),
 			},
@@ -1608,7 +1608,7 @@ func TestFindMilestoneNumber(t *testing.T) {
 	})
 
 	t.Run("not found", func(t *testing.T) {
-		mock := &gh.MockRunner{
+		mock := &glab.MockRunner{
 			Responses: map[string][]byte{
 				"api repos/myorg/myrepo/milestones?state=all&per_page=100 --paginate": []byte(`[{"number":1,"title":"v0.9"}]`),
 			},
@@ -1622,7 +1622,7 @@ func TestFindMilestoneNumber(t *testing.T) {
 }
 
 func TestApplyLabel_UpdateWithChildren(t *testing.T) {
-	mock := &gh.MockRunner{}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -1659,7 +1659,7 @@ func TestApplyLabel_UpdateWithChildren(t *testing.T) {
 }
 
 func TestApplyMilestone_UpdateWithChildren(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			"api repos/myorg/myrepo/milestones?state=all&per_page=100 --paginate": []byte(`[{"number":1,"title":"v1.0"}]`),
 		},

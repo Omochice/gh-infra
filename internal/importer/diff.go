@@ -7,7 +7,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/parallel"
 	"github.com/babarot/gh-infra/internal/repository"
@@ -16,7 +16,7 @@ import (
 // DiffOptions configures import diff planning.
 type DiffOptions struct {
 	Targets     []TargetMatches
-	Runner      gh.Runner
+	Runner      glab.Runner
 	Tracker     RefreshTracker
 	AllFileDocs []*manifest.FileDocument
 }
@@ -109,7 +109,7 @@ func Diff(ctx context.Context, opts DiffOptions) (*Result, error) {
 			if errors.Is(err, context.Canceled) {
 				return fetchResult{tm: tm, fatal: context.Canceled}
 			}
-			if errors.Is(err, gh.ErrUnauthorized) || errors.Is(err, gh.ErrForbidden) {
+			if errors.Is(err, glab.ErrUnauthorized) || errors.Is(err, glab.ErrForbidden) {
 				completeFail(fullName)
 				return fetchResult{tm: tm, fatal: fmt.Errorf("fetch %s: %w", fullName, err)}
 			}

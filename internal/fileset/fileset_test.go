@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/ui"
 )
@@ -56,10 +56,10 @@ func makeFileSet(owner, repo string, files []manifest.FileEntry) []*manifest.Fil
 // ---------------------------------------------------------------------------
 
 func TestPlan_NewFile(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{},
 		Errors: map[string]error{
-			contentsKey("owner/repo", ".github/ci.yml"): gh.ErrNotFound,
+			contentsKey("owner/repo", ".github/ci.yml"): glab.ErrNotFound,
 		},
 	}
 	p := NewProcessor(mock, ui.NewStandardPrinterWith(&bytes.Buffer{}, &bytes.Buffer{}))
@@ -81,7 +81,7 @@ func TestPlan_NewFile(t *testing.T) {
 }
 
 func TestPlan_NoChange(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			contentsKey("owner/repo", ".github/ci.yml"): contentsJSON("name: CI", "abc123"),
 		},
@@ -103,7 +103,7 @@ func TestPlan_NoChange(t *testing.T) {
 }
 
 func TestPlan_ContentDiffers(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			contentsKey("owner/repo", ".github/ci.yml"): contentsJSON("old content", "sha1"),
 		},
@@ -129,10 +129,10 @@ func TestPlan_ContentDiffers(t *testing.T) {
 }
 
 func TestPlan_CreateOnly_FileNotExists(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{},
 		Errors: map[string]error{
-			contentsKey("owner/repo", "VERSION"): gh.ErrNotFound,
+			contentsKey("owner/repo", "VERSION"): glab.ErrNotFound,
 		},
 	}
 	p := NewProcessor(mock, ui.NewStandardPrinterWith(&bytes.Buffer{}, &bytes.Buffer{}))
@@ -151,7 +151,7 @@ func TestPlan_CreateOnly_FileNotExists(t *testing.T) {
 }
 
 func TestPlan_CreateOnly_FileExists(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			contentsKey("owner/repo", "VERSION"): contentsJSON("0.2.0", "sha1"),
 		},
@@ -173,7 +173,7 @@ func TestPlan_CreateOnly_FileExists(t *testing.T) {
 }
 
 func TestPlan_MultipleFilesDiffer(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			contentsKey("owner/repo", "a.txt"): contentsJSON("old a", "sha-a"),
 			contentsKey("owner/repo", "b.txt"): contentsJSON("old b", "sha-b"),
@@ -210,7 +210,7 @@ func TestPlan_MultipleFilesDiffer(t *testing.T) {
 
 // WildcardMockRunner extends MockRunner to return a default response for unmatched keys.
 type WildcardMockRunner struct {
-	gh.MockRunner
+	glab.MockRunner
 	DefaultResponse []byte
 }
 
@@ -230,7 +230,7 @@ func (m *WildcardMockRunner) Run(_ context.Context, args ...string) ([]byte, err
 // setupGraphQLMock creates a WildcardMockRunner for the GraphQL-based commit path.
 func setupGraphQLMock(repo string) *WildcardMockRunner {
 	mock := &WildcardMockRunner{
-		MockRunner: gh.MockRunner{
+		MockRunner: glab.MockRunner{
 			Responses: map[string][]byte{
 				// Get default branch
 				fmt.Sprintf("repo view %s --json defaultBranchRef --jq .defaultBranchRef.name", repo): []byte("main"),
@@ -309,7 +309,7 @@ func flattenCalls(calls [][]string) []string {
 }
 
 func TestApply_NoOpNotApplied(t *testing.T) {
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{},
 		Errors:    map[string]error{},
 	}
@@ -427,7 +427,7 @@ func TestPlan_MirrorDetectsOrphans(t *testing.T) {
 		{Path: "config/file2.yml", Type: "file"},
 	}
 
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			// file1.yml exists in repo with same content → NoOp
 			contentsKey("owner/repo", "config/file1.yml"): contentsJSON("content1", "sha1"),
@@ -483,7 +483,7 @@ func TestPlan_AdditiveIgnoresOrphans(t *testing.T) {
 		{Path: "config/file2.yml", Type: "file"},
 	}
 
-	mock := &gh.MockRunner{
+	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
 			contentsKey("owner/repo", "config/file1.yml"): contentsJSON("content1", "sha1"),
 			// directory listing should NOT be called for additive mode, but include it to be safe

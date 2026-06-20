@@ -7,18 +7,18 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/babarot/gh-infra/internal/gh"
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 	"github.com/babarot/gh-infra/internal/parallel"
 )
 
 // Processor handles FileSet plan and apply operations.
 type Processor struct {
-	runner gh.Runner
+	runner glab.Runner
 	writer ProgressWriter
 }
 
-func NewProcessor(runner gh.Runner, writer ProgressWriter) *Processor {
+func NewProcessor(runner glab.Runner, writer ProgressWriter) *Processor {
 	if writer == nil {
 		writer = noopProgressWriter{}
 	}
