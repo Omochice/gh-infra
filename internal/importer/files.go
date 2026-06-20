@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/babarot/gh-infra/internal/fileset"
@@ -34,6 +35,11 @@ func DiffFiles(ctx context.Context, runner glab.Runner, fileSets []*manifest.Fil
 
 			repoCount := len(fs.Spec.Repositories)
 
+			// Resolve the default branch once per repo; current file content is
+			// read from it. An empty/unreachable project yields an empty ref so
+			// every file is reported as absent.
+			ref, _ := fetchDefaultBranch(ctx, runner, fullName)
+
 			// Resolve files with overrides
 			files := fileset.ResolveFiles(fs, repo)
 
@@ -48,7 +54,7 @@ func DiffFiles(ctx context.Context, runner glab.Runner, fileSets []*manifest.Fil
 					RepoCount: repoCount,
 					Shared:    file.OriginalSource != "" && opts.SourceRefCount[file.OriginalSource] > 1,
 				}
-				change := planImportEntry(ctx, runner, fullName, file, meta)
+				change := planImportEntry(ctx, runner, fullName, file, meta, ref)
 				changes = append(changes, change)
 			}
 		}
@@ -82,7 +88,7 @@ type importEntryContext struct {
 
 // planImportEntry determines the suggested write mode, supported write modes, and
 // diff contents for a single file entry.
-func planImportEntry(ctx context.Context, runner glab.Runner, fullName string, file manifest.FileEntry, meta importEntryContext) Change {
+func planImportEntry(ctx context.Context, runner glab.Runner, fullName string, file manifest.FileEntry, meta importEntryContext, ref string) Change {
 	change := Change{
 		Target:             fullName,
 		Path:               file.Path,
@@ -93,8 +99,8 @@ func planImportEntry(ctx context.Context, runner glab.Runner, fullName string, f
 	hasTemplateSyntax := strings.Contains(file.Content, "<%")
 	var templateTrace fileset.RenderedTemplate
 
-	sourceBacked := file.OriginalSource != "" && !strings.HasPrefix(file.Source, "github://")
-	inlineBacked := file.OriginalSource == "" && (file.Source == "" || !strings.HasPrefix(file.Source, "github://"))
+	sourceBacked := file.OriginalSource != "" && !strings.HasPrefix(file.Source, "gitlab://")
+	inlineBacked := file.OriginalSource == "" && (file.Source == "" || !strings.HasPrefix(file.Source, "gitlab://"))
 
 	// Populate write target info upfront so it's available even for skipped entries.
 	if sourceBacked {
@@ -123,9 +129,9 @@ func planImportEntry(ctx context.Context, runner glab.Runner, fullName string, f
 		templateTrace = trace
 	}
 
-	if file.Source != "" && strings.HasPrefix(file.Source, "github://") {
+	if file.Source != "" && strings.HasPrefix(file.Source, "gitlab://") {
 		setWriteMetadata(&change, WriteSkip)
-		change.Reason = "remote source (github://)"
+		change.Reason = "remote source (gitlab://)"
 		return change
 	}
 
@@ -156,17 +162,17 @@ func planImportEntry(ctx context.Context, runner glab.Runner, fullName string, f
 	}
 	setWriteMetadata(&change, suggestedMode, availableModes...)
 
-	// Fetch current content from GitHub
-	githubContent, err := fetchFileContent(ctx, runner, fullName, file.Path)
+	// Fetch current content from GitLab
+	currentContent, err := fetchFileContent(ctx, runner, fullName, file.Path, ref)
 	if err != nil {
-		// File doesn't exist on GitHub — nothing to import
+		// File doesn't exist on GitLab — nothing to import
 		change.Type = fileset.ChangeNoOp
 		return change
 	}
 
-	desiredContent := githubContent
+	desiredContent := currentContent
 	if hasTemplateSyntax {
-		reversed, ok := reverseRenderedTemplate(templateTrace, githubContent)
+		reversed, ok := reverseRenderedTemplate(templateTrace, currentContent)
 		if !ok {
 			setWriteMetadata(&change, WriteSkip)
 			change.Type = fileset.ChangeNoOp
@@ -264,12 +270,19 @@ func findFileIndex(files []manifest.FileEntry, path string) int {
 	return -1
 }
 
-// fetchFileContent fetches a file's content from GitHub via the Contents API.
-func fetchFileContent(ctx context.Context, runner glab.Runner, repo, path string) (string, error) {
+// fetchFileContent fetches a file's content from GitLab via the repository
+// files endpoint. An empty ref (e.g. an empty project) reports the file as
+// absent.
+func fetchFileContent(ctx context.Context, runner glab.Runner, repo, path, ref string) (string, error) {
 	if runner == nil {
 		return "", fmt.Errorf("no runner available")
 	}
-	out, err := runner.Run(ctx, "api", fmt.Sprintf("repos/%s/contents/%s", repo, path))
+	if ref == "" {
+		return "", fmt.Errorf("no ref available for %s", repo)
+	}
+	endpoint := fmt.Sprintf("projects/%s/repository/files/%s?ref=%s",
+		glab.EncodePath(repo), glab.EncodePath(path), url.QueryEscape(ref))
+	out, err := runner.Run(ctx, "api", endpoint)
 	if err != nil {
 		return "", err
 	}
@@ -292,4 +305,27 @@ func fetchFileContent(ctx context.Context, runner glab.Runner, repo, path string
 	}
 
 	return content, nil
+}
+
+// fetchDefaultBranch returns the project's default branch, or "" if it cannot
+// be determined (e.g. an empty project or a nil runner).
+func fetchDefaultBranch(ctx context.Context, runner glab.Runner, repo string) (string, error) {
+	if runner == nil {
+		return "", fmt.Errorf("no runner available")
+	}
+	out, err := runner.Run(ctx, "api", "projects/"+glab.EncodePath(repo))
+	if err != nil {
+		return "", err
+	}
+	var raw struct {
+		DefaultBranch string `json:"default_branch"`
+		EmptyRepo     bool   `json:"empty_repo"`
+	}
+	if err := json.Unmarshal(out, &raw); err != nil {
+		return "", err
+	}
+	if raw.EmptyRepo {
+		return "", nil
+	}
+	return raw.DefaultBranch, nil
 }
