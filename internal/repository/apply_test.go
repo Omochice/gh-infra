@@ -90,7 +90,7 @@ func TestApplyRepoDescription(t *testing.T) {
 		t.Fatalf("expected 1 call, got %d", len(mock.Called))
 	}
 	args := mock.Called[0]
-	expected := []string{"repo", "edit", "myorg/myrepo", "--description", "new desc"}
+	expected := []string{"api", "projects/myorg%2Fmyrepo", "--method", "PUT", "-f", "description=new desc"}
 	if strings.Join(args, " ") != strings.Join(expected, " ") {
 		t.Errorf("args: got %v, want %v", args, expected)
 	}
@@ -111,14 +111,11 @@ func TestApplyHomepage(t *testing.T) {
 		},
 	}
 
+	// GitLab projects have no settable homepage field; applying one must fail
+	// explicitly rather than silently succeed.
 	results := proc.Apply(context.Background(), changes, []*manifest.Repository{repo}, ui.NoopReporter{})
-	if results[0].Err != nil {
-		t.Fatalf("unexpected error: %v", results[0].Err)
-	}
-	args := mock.Called[0]
-	expected := []string{"repo", "edit", "myorg/myrepo", "--homepage", "https://example.com"}
-	if strings.Join(args, " ") != strings.Join(expected, " ") {
-		t.Errorf("args: got %v, want %v", args, expected)
+	if results[0].Err == nil {
+		t.Fatal("expected error for unsupported homepage field, got nil")
 	}
 }
 
@@ -142,18 +139,14 @@ func TestApplyVisibility(t *testing.T) {
 		t.Fatalf("unexpected error: %v", results[0].Err)
 	}
 	args := mock.Called[0]
-	expected := []string{"repo", "edit", "myorg/myrepo", "--visibility", "private", "--accept-visibility-change-consequences"}
+	expected := []string{"api", "projects/myorg%2Fmyrepo", "--method", "PUT", "-f", "visibility=private"}
 	if strings.Join(args, " ") != strings.Join(expected, " ") {
 		t.Errorf("args: got %v, want %v", args, expected)
 	}
 }
 
 func TestApplyTopics(t *testing.T) {
-	mock := &glab.MockRunner{
-		Responses: map[string][]byte{
-			"repo view myorg/myrepo --json repositoryTopics --jq .repositoryTopics // [] | .[].name": []byte("old-topic\nkeep-topic\n"),
-		},
-	}
+	mock := &glab.MockRunner{}
 	proc := NewProcessor(mock, nil)
 
 	repo := newTestRepo("myorg", "myrepo")
@@ -173,31 +166,19 @@ func TestApplyTopics(t *testing.T) {
 		t.Fatalf("unexpected error: %v", results[0].Err)
 	}
 
-	// Expect: view call, remove old-topic, add new-topic
-	// (keep-topic should not be touched)
-	var removeCalls, addCalls []string
-	for _, call := range mock.Called {
-		joined := strings.Join(call, " ")
-		if strings.Contains(joined, "--remove-topic") {
-			removeCalls = append(removeCalls, joined)
-		}
-		if strings.Contains(joined, "--add-topic") {
-			addCalls = append(addCalls, joined)
-		}
+	// GitLab replaces the full topic list in one PUT; the desired list is sent
+	// as a JSON body via stdin.
+	if len(mock.Called) != 1 {
+		t.Fatalf("expected 1 call, got %d: %v", len(mock.Called), mock.Called)
 	}
-
-	if len(removeCalls) != 1 {
-		t.Fatalf("expected 1 remove-topic call, got %d: %v", len(removeCalls), removeCalls)
+	args := mock.Called[0]
+	expected := []string{"api", "projects/myorg%2Fmyrepo", "--method", "PUT", "--header", "Content-Type: application/json", "--input", "-"}
+	if strings.Join(args, " ") != strings.Join(expected, " ") {
+		t.Errorf("args: got %v, want %v", args, expected)
 	}
-	if !strings.Contains(removeCalls[0], "old-topic") {
-		t.Errorf("expected remove old-topic, got %s", removeCalls[0])
-	}
-
-	if len(addCalls) != 1 {
-		t.Fatalf("expected 1 add-topic call, got %d: %v", len(addCalls), addCalls)
-	}
-	if !strings.Contains(addCalls[0], "new-topic") {
-		t.Errorf("expected add new-topic, got %s", addCalls[0])
+	body := string(mock.CalledStdin[0])
+	if !strings.Contains(body, `"keep-topic"`) || !strings.Contains(body, `"new-topic"`) {
+		t.Errorf("topics body = %q, want both keep-topic and new-topic", body)
 	}
 }
 
@@ -330,7 +311,7 @@ func TestApplyWithErrNotFound(t *testing.T) {
 
 	mock := &glab.MockRunner{
 		Errors: map[string]error{
-			"repo edit myorg/myrepo --description new desc": notFoundErr,
+			"api projects/myorg%2Fmyrepo --method PUT -f description=new desc": notFoundErr,
 		},
 	}
 	proc := NewProcessor(mock, nil)
@@ -364,7 +345,7 @@ func TestApplyWithErrForbidden(t *testing.T) {
 
 	mock := &glab.MockRunner{
 		Errors: map[string]error{
-			"repo edit myorg/myrepo --description new desc": forbiddenErr,
+			"api projects/myorg%2Fmyrepo --method PUT -f description=new desc": forbiddenErr,
 		},
 	}
 	proc := NewProcessor(mock, nil)
@@ -398,7 +379,7 @@ func TestApplyWithErrValidation(t *testing.T) {
 
 	mock := &glab.MockRunner{
 		Errors: map[string]error{
-			"repo edit myorg/myrepo --description new desc": validationErr,
+			"api projects/myorg%2Fmyrepo --method PUT -f description=new desc": validationErr,
 		},
 	}
 	proc := NewProcessor(mock, nil)

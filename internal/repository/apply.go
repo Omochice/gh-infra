@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -185,105 +186,62 @@ func (p *Processor) createRepo(ctx context.Context, repo *manifest.Repository) e
 	name := repo.Metadata.Name
 	fullName := owner + "/" + name
 
-	args := []string{"repo", "create", fullName}
-
-	// Visibility
-	visibility := "private" // default
-	if repo.Spec.Visibility != nil {
-		visibility = *repo.Spec.Visibility
-	}
-	args = append(args, "--"+visibility)
-
-	// Description
-	if repo.Spec.Description != nil {
-		args = append(args, "--description", *repo.Spec.Description)
-	}
-
-	// Disable features that are false
-	if f := repo.Spec.Features; f != nil {
-		if f.Wiki != nil && !*f.Wiki {
-			args = append(args, "--disable-wiki")
-		}
-		if f.Issues != nil && !*f.Issues {
-			args = append(args, "--disable-issues")
-		}
-	}
-
-	_, err := p.runner.Run(ctx, args...)
+	// GitLab requires the numeric namespace id (not the path) when creating a
+	// project, so resolve the owner namespace first.
+	namespaceID, err := p.resolveNamespaceID(ctx, owner)
 	if err != nil {
 		return wrapError(err, fullName, "create")
 	}
 
-	// Apply remaining settings via gh repo edit
+	args := []string{
+		"api", "projects", "--method", "POST",
+		"-f", "name=" + name,
+		"-f", "path=" + name,
+		"-f", fmt.Sprintf("namespace_id=%d", namespaceID),
+	}
+
+	visibility := manifest.VisibilityPrivate
+	if repo.Spec.Visibility != nil {
+		visibility = *repo.Spec.Visibility
+	}
+	args = append(args, "-f", "visibility="+visibility)
+
+	if repo.Spec.Description != nil {
+		args = append(args, "-f", "description="+*repo.Spec.Description)
+	}
+
+	if _, err := p.runner.Run(ctx, args...); err != nil {
+		return wrapError(err, fullName, "create")
+	}
+
+	// Apply settings that the create call does not cover (topics, archived).
 	return p.applyAllSettings(ctx, repo)
 }
 
+// resolveNamespaceID resolves a GitLab namespace path (user, group, or nested
+// subgroup) to its numeric id.
+func (p *Processor) resolveNamespaceID(ctx context.Context, owner string) (int, error) {
+	out, err := p.runner.Run(ctx, "api", "namespaces/"+strings.ReplaceAll(owner, "/", "%2F"), "--jq", ".id")
+	if err != nil {
+		return 0, err
+	}
+	id, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		return 0, fmt.Errorf("parse namespace id for %q: %w", owner, err)
+	}
+	return id, nil
+}
+
 func (p *Processor) applyAllSettings(ctx context.Context, repo *manifest.Repository) error {
-	owner := repo.Metadata.Owner
-	name := repo.Metadata.Name
-	fullName := owner + "/" + name
-
-	// Batch features, merge strategy, and homepage into a single PATCH.
-	// This avoids ordering issues (e.g. squash_merge_commit_title requires
-	// allow_squash_merge) and reduces API calls.
-	if err := p.applyRepoPatch(ctx, fullName, repo); err != nil {
-		return err
-	}
-
-	// Topics
-	for _, t := range repo.Spec.Topics {
-		if _, err := p.runner.Run(ctx, "repo", "edit", fullName, "--add-topic", t); err != nil {
-			return wrapError(err, fullName, "add-topic:"+t)
-		}
-	}
-
-	// Release immutability
-	if repo.Spec.ReleaseImmutability != nil {
-		if err := p.applyReleaseImmutability(ctx, owner, name, *repo.Spec.ReleaseImmutability); err != nil {
+	if len(repo.Spec.Topics) > 0 {
+		if err := p.applyTopics(ctx, repo); err != nil {
 			return err
 		}
 	}
 
-	// Security (Advanced Security)
-	if s := repo.Spec.Security; s != nil {
-		if s.VulnerabilityAlerts != nil {
-			if err := p.applyVulnerabilityAlerts(ctx, owner, name, *s.VulnerabilityAlerts); err != nil {
-				return err
-			}
-		}
-		if s.AutomatedSecurityFixes != nil {
-			if err := p.applyAutomatedSecurityFixes(ctx, owner, name, *s.AutomatedSecurityFixes); err != nil {
-				return err
-			}
-		}
-		if s.PrivateVulnerabilityReporting != nil {
-			if err := p.applyPrivateVulnerabilityReporting(ctx, owner, name, *s.PrivateVulnerabilityReporting); err != nil {
-				return err
-			}
-		}
-	}
-
-	// Actions (permissions, workflow defaults, selected actions, fork PR)
-	if a := repo.Spec.Actions; a != nil && a.Enabled != nil {
-		visibility := repo.Spec.Visibility
-		if visibility == nil {
-			visibility = manifest.Ptr(manifest.VisibilityPrivate)
-		}
-		if err := p.applyActionsPermissions(ctx, owner, name, a); err != nil {
+	if repo.Spec.Archived != nil && *repo.Spec.Archived {
+		if err := p.setArchived(ctx, repo.Metadata.Owner, repo.Metadata.Name, true); err != nil {
 			return err
-		}
-		if err := p.applyActionsWorkflow(ctx, owner, name, a); err != nil {
-			return err
-		}
-		if a.SelectedActions != nil {
-			if err := p.applyActionsSelectedActions(ctx, owner, name, a); err != nil {
-				return err
-			}
-		}
-		if a.ForkPRApproval != nil {
-			if err := p.applyActionsForkPR(ctx, owner, name, a, visibility); err != nil {
-				return err
-			}
 		}
 	}
 
@@ -402,31 +360,23 @@ func (p *Processor) applyRepoSetting(ctx context.Context, c Change, repo *manife
 
 	switch c.Field {
 	case "description":
-		_, err := p.runner.Run(ctx, "repo", "edit", fullName, "--description", fmt.Sprintf("%v", c.NewValue))
-		return wrapError(err, fullName, c.Field)
+		return p.putProjectField(ctx, owner, name, "description", fmt.Sprintf("%v", c.NewValue))
 
 	case "homepage":
-		_, err := p.runner.Run(ctx, "repo", "edit", fullName, "--homepage", fmt.Sprintf("%v", c.NewValue))
-		return wrapError(err, fullName, c.Field)
+		return fmt.Errorf("homepage is not supported on GitLab")
 
 	case "visibility":
-		_, err := p.runner.Run(ctx, "repo", "edit", fullName, "--visibility", fmt.Sprintf("%v", c.NewValue), "--accept-visibility-change-consequences")
-		return wrapError(err, fullName, c.Field)
+		return p.putProjectField(ctx, owner, name, "visibility", fmt.Sprintf("%v", c.NewValue))
 
 	case "archived":
 		archived, ok := c.NewValue.(bool)
 		if !ok {
 			return fmt.Errorf("unexpected type for archived: %T", c.NewValue)
 		}
-		if archived {
-			_, err := p.runner.Run(ctx, "repo", "archive", fullName, "--yes")
-			return wrapError(err, fullName, c.Field)
-		}
-		_, err := p.runner.Run(ctx, "repo", "unarchive", fullName, "--yes")
-		return wrapError(err, fullName, c.Field)
+		return p.setArchived(ctx, owner, name, archived)
 
 	case "topics":
-		return p.applyTopics(ctx, fullName, repo)
+		return p.applyTopics(ctx, repo)
 
 	case "release_immutability":
 		enabled, ok := c.NewValue.(bool)
@@ -539,44 +489,53 @@ func (p *Processor) toggleFeature(ctx context.Context, repo, flag string, enable
 	return wrapError(err, repo, flag)
 }
 
-func (p *Processor) applyTopics(ctx context.Context, fullName string, repo *manifest.Repository) error {
-	// Get current topics
-	out, err := p.runner.Run(ctx, "repo", "view", fullName, "--json", "repositoryTopics", "--jq", ".repositoryTopics // [] | .[].name")
+// putProjectField updates a single scalar field of a GitLab project via a
+// PUT to the projects endpoint.
+func (p *Processor) putProjectField(ctx context.Context, owner, name, field, value string) error {
+	_, err := p.runner.Run(ctx,
+		"api", "projects/"+projectID(owner, name),
+		"--method", "PUT",
+		"-f", field+"="+value,
+	)
+	return wrapError(err, owner+"/"+name, field)
+}
+
+// setArchived archives or unarchives a GitLab project. Unlike other settings,
+// the archived state is toggled through dedicated endpoints rather than a PUT.
+func (p *Processor) setArchived(ctx context.Context, owner, name string, archived bool) error {
+	action := "archive"
+	if !archived {
+		action = "unarchive"
+	}
+	_, err := p.runner.Run(ctx,
+		"api", "projects/"+projectID(owner, name)+"/"+action,
+		"--method", "POST",
+	)
+	return wrapError(err, owner+"/"+name, "archived")
+}
+
+// applyTopics replaces the full topic list of a GitLab project. GitLab's
+// projects PUT performs a full replacement of topics, so the desired list is
+// sent as-is (an empty list clears all topics).
+func (p *Processor) applyTopics(ctx context.Context, repo *manifest.Repository) error {
+	owner := repo.Metadata.Owner
+	name := repo.Metadata.Name
+
+	topics := repo.Spec.Topics
+	if topics == nil {
+		topics = []string{}
+	}
+	body, err := json.Marshal(map[string]any{"topics": topics})
 	if err != nil {
-		return wrapError(err, fullName, "topics")
+		return err
 	}
-
-	currentTopics := make(map[string]bool)
-	for t := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		if t != "" {
-			currentTopics[t] = true
-		}
-	}
-
-	desiredTopics := make(map[string]bool)
-	for _, t := range repo.Spec.Topics {
-		desiredTopics[t] = true
-	}
-
-	// Remove topics not in desired
-	for t := range currentTopics {
-		if !desiredTopics[t] {
-			if _, err := p.runner.Run(ctx, "repo", "edit", fullName, "--remove-topic", t); err != nil {
-				return wrapError(err, fullName, "remove-topic:"+t)
-			}
-		}
-	}
-
-	// Add topics not in current
-	for t := range desiredTopics {
-		if !currentTopics[t] {
-			if _, err := p.runner.Run(ctx, "repo", "edit", fullName, "--add-topic", t); err != nil {
-				return wrapError(err, fullName, "add-topic:"+t)
-			}
-		}
-	}
-
-	return nil
+	_, err = p.runner.RunWithStdin(ctx, body,
+		"api", "projects/"+projectID(owner, name),
+		"--method", "PUT",
+		"--header", "Content-Type: application/json",
+		"--input", "-",
+	)
+	return wrapError(err, owner+"/"+name, "topics")
 }
 
 func (p *Processor) applyReleaseImmutability(ctx context.Context, owner, name string, enable bool) error {

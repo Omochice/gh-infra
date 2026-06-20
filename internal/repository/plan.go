@@ -79,10 +79,6 @@ func (p *Processor) Plan(ctx context.Context, repos []*manifest.Repository, opts
 		}
 
 		changes := Diff(ctx, r, current, diffOpts)
-		if hasLabelDeleteChanges(changes) {
-			tracker.UpdateStatus(fullName, "checking label usage...")
-			p.enrichLabelDeleteInfo(ctx, changes)
-		}
 		logger.Debug("diff done", "repo", fullName, "changes", len(changes))
 		tracker.Done(fullName)
 		return repoResult{index: idx, repo: r, changes: changes}
@@ -117,13 +113,4 @@ func (p *Processor) Plan(ctx context.Context, repos []*manifest.Repository, opts
 
 	logger.Info("plan complete", "total_changes", len(allChanges), "skipped", skipped)
 	return allChanges, targetRepos, nil
-}
-
-func hasLabelDeleteChanges(changes []Change) bool {
-	for _, c := range changes {
-		if c.Resource == manifest.ResourceLabel && c.Type == ChangeDelete {
-			return true
-		}
-	}
-	return false
 }
