@@ -31,7 +31,7 @@ type fetchResult struct {
 
 // Diff builds a change plan for all targets.
 //
-// Phase 1 fetches GitHub state for all targets in parallel.
+// Phase 1 fetches GitLab state for all targets in parallel.
 // Phase 2 computes diffs and patches manifests sequentially, because
 // manifestBytes is a shared write-back cache that accumulates patches
 // across targets referencing the same file.

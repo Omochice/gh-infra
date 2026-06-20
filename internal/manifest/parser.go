@@ -271,7 +271,7 @@ func parseFile(data []byte, path string, resolver *SourceResolver) (*FileSet, []
 		return nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
 
-	// Resolve source references (local files, directories, GitHub URLs)
+	// Resolve source references (local files, directories, GitLab URLs)
 	resolved, err := resolver.ResolveFiles(context.Background(), fs.Spec.Files, filepath.Dir(path))
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", path, err)
@@ -296,7 +296,7 @@ func parseFileSet(data []byte, path string, resolver *SourceResolver) (*FileSet,
 		return nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
 
-	// Resolve source references (local files, directories, GitHub URLs)
+	// Resolve source references (local files, directories, GitLab URLs)
 	resolved, err := resolver.ResolveFiles(context.Background(), fs.Spec.Files, filepath.Dir(path))
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", path, err)
@@ -365,7 +365,7 @@ func expandDir(srcDir, destPrefix string) ([]FileEntry, error) {
 		if destPrefix != "" {
 			destPath = filepath.Join(destPrefix, rel)
 		}
-		// Normalize to forward slashes for GitHub paths
+		// Normalize to forward slashes for repository paths
 		destPath = filepath.ToSlash(destPath)
 		entries = append(entries, FileEntry{
 			Path:           destPath,

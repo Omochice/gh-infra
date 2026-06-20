@@ -21,7 +21,7 @@ type DiffFilesOptions struct {
 }
 
 // DiffFiles computes file-level import changes for all matched FileSets.
-// It fetches current content from GitHub and compares against local content.
+// It fetches current content from GitLab and compares against local content.
 func DiffFiles(ctx context.Context, runner glab.Runner, fileSets []*manifest.FileDocument, opts DiffFilesOptions) ([]Change, error) {
 	var changes []Change
 

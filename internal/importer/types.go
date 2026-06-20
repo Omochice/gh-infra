@@ -51,7 +51,7 @@ type FieldDiff struct {
 	SourcePath string // manifest file path being updated
 	Field      string // e.g. "description", "features.issues", "rulesets.my-rule.enforcement"
 	Old        any    // local value
-	New        any    // GitHub value
+	New        any    // GitLab value
 }
 
 // RepoResult is a per-Repository/RepositorySet change plan.
@@ -114,7 +114,7 @@ type Change struct {
 	Current            string             // current content for the effective write mode
 	WriteCurrent       string             // current content for write mode
 	PatchCurrent       string             // current content for patch mode
-	Desired            string             // GitHub content
+	Desired            string             // GitLab content
 	WriteMode          WriteMode          // effective write mode selected for write-back
 	SuggestedWriteMode WriteMode          // planner-chosen default write mode
 	AvailableModes     []WriteMode        // write modes the importer can support for this change

@@ -6,8 +6,8 @@ import (
 )
 
 // DefaultConcurrency is the maximum number of goroutines that run API calls
-// in parallel.  The value is chosen to stay well within GitHub's secondary
-// (burst) rate limit while still providing a meaningful speed-up.
+// in parallel.  The value is chosen to stay well within GitLab's
+// rate limit while still providing a meaningful speed-up.
 const DefaultConcurrency = 10
 
 // Map processes items concurrently and returns results in input order.
