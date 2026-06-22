@@ -5,251 +5,211 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"os"
+	"net/url"
 	"strings"
 
+	"github.com/babarot/gh-infra/internal/glab"
 	"github.com/babarot/gh-infra/internal/manifest"
 )
 
-// applyToRepo creates a verified commit for all file changes using the GitHub GraphQL
-// createCommitOnBranch mutation. Falls back to Contents API for empty repositories.
-// Returns (prURL, error); prURL is non-empty only for pull_request strategy.
+// applyToRepo commits all file changes to a GitLab project in a single atomic
+// commit via the Commits API. For via=pull_request it commits onto a dedicated
+// source branch (freshly branched from the default branch) and opens a merge
+// request. Returns (mrURL, error); mrURL is non-empty only for the
+// pull_request strategy.
 func (p *Processor) applyToRepo(ctx context.Context, repo string, changes []Change, opts ApplyOptions, statusFn func(string)) (string, error) {
-	headSHA, defaultBranch, err := p.getHeadSHA(ctx, repo)
+	defaultBranch, empty, err := p.repoState(ctx, repo)
 	if err != nil {
-		if strings.Contains(err.Error(), "repository is empty") {
-			return "", p.applyToEmptyRepo(ctx, repo, changes, opts)
-		}
-		return "", fmt.Errorf("get HEAD: %w", err)
+		return "", fmt.Errorf("get project state: %w", err)
 	}
-	return p.applyViaGraphQL(ctx, repo, defaultBranch, headSHA, changes, opts, statusFn)
-}
 
-// applyViaGraphQL creates a verified commit using the GitHub GraphQL createCommitOnBranch
-// mutation. All file changes are committed atomically in a single call.
-func (p *Processor) applyViaGraphQL(ctx context.Context, repo, defaultBranch, headSHA string, changes []Change, opts ApplyOptions, statusFn func(string)) (string, error) {
 	message := resolveCommitMessage(opts)
-	targetBranch := defaultBranch
+
+	// An empty project has no base branch for a merge request; the first commit
+	// creates the default branch directly. GitLab still reports a default branch
+	// name (e.g. "main") for empty projects, so detect emptiness explicitly.
+	if empty {
+		target := defaultBranch
+		if target == "" {
+			target = "main"
+		}
+		statusFn("committing changes...")
+		return "", p.commitFiles(ctx, repo, target, "", message, changes)
+	}
 
 	if opts.Via == manifest.ViaPullRequest {
-		prBranch := opts.Branch
-		if prBranch == "" {
-			prBranch = fmt.Sprintf("gh-infra/sync-%s", sanitizeBranchName(opts.FileSetID))
+		sourceBranch := opts.Branch
+		if sourceBranch == "" {
+			sourceBranch = fmt.Sprintf("gh-infra/sync-%s", sanitizeBranchName(opts.FileSetID))
 		}
-		statusFn("creating PR branch...")
-		if err := p.createBranchAt(ctx, repo, prBranch, headSHA); err != nil {
-			return "", fmt.Errorf("create PR branch: %w", err)
+
+		// The change set was planned against the default branch, so the source
+		// branch must start from it. Reset a leftover branch from a previous
+		// run to keep the create/update actions consistent (GitLab rejects a
+		// "create" action for a file that already exists on the branch).
+		if p.branchExists(ctx, repo, sourceBranch) {
+			if err := p.deleteBranch(ctx, repo, sourceBranch); err != nil {
+				return "", fmt.Errorf("reset source branch %s: %w", sourceBranch, err)
+			}
 		}
-		targetBranch = prBranch
+
+		statusFn("committing changes...")
+		if err := p.commitFiles(ctx, repo, sourceBranch, defaultBranch, message, changes); err != nil {
+			return "", err
+		}
+
+		statusFn("creating merge request...")
+		return p.createMergeRequest(ctx, repo, defaultBranch, sourceBranch, opts)
 	}
 
 	statusFn("committing changes...")
-	if err := p.commitViaGraphQL(ctx, repo, targetBranch, headSHA, message, changes); err != nil {
-		return "", err
-	}
-
-	if opts.Via == manifest.ViaPullRequest {
-		statusFn("creating pull request...")
-		return p.openPR(ctx, repo, defaultBranch, targetBranch, opts)
-	}
-	return "", nil
+	return "", p.commitFiles(ctx, repo, defaultBranch, "", message, changes)
 }
 
-// commitViaGraphQL sends a createCommitOnBranch GraphQL mutation.
-// GitHub automatically marks these commits as Verified regardless of token type.
-func (p *Processor) commitViaGraphQL(ctx context.Context, repo, branch, headSHA, message string, changes []Change) error {
-	type addition struct {
-		Path     string `json:"path"`
-		Contents string `json:"contents"` // base64-encoded
-	}
-	type deletion struct {
-		Path string `json:"path"`
-	}
-	type fileChanges struct {
-		Additions []addition `json:"additions,omitempty"`
-		Deletions []deletion `json:"deletions,omitempty"`
+// commitFiles creates a single commit containing all file changes via the
+// GitLab Commits API. When startBranch is non-empty the target branch is
+// created from it as part of the commit.
+func (p *Processor) commitFiles(ctx context.Context, repo, branch, startBranch, message string, changes []Change) error {
+	type commitAction struct {
+		Action   string `json:"action"`
+		FilePath string `json:"file_path"`
+		Content  string `json:"content,omitempty"`
+		Encoding string `json:"encoding,omitempty"`
 	}
 
-	var adds []addition
-	var dels []deletion
+	actions := make([]commitAction, 0, len(changes))
 	for _, c := range changes {
-		if c.Type == ChangeDelete {
-			dels = append(dels, deletion{Path: c.Path})
-		} else {
-			adds = append(adds, addition{
-				Path:     c.Path,
-				Contents: base64.StdEncoding.EncodeToString([]byte(c.Desired)),
+		switch c.Type {
+		case ChangeDelete:
+			actions = append(actions, commitAction{Action: "delete", FilePath: c.Path})
+		case ChangeCreate:
+			actions = append(actions, commitAction{
+				Action:   "create",
+				FilePath: c.Path,
+				Content:  base64.StdEncoding.EncodeToString([]byte(c.Desired)),
+				Encoding: "base64",
+			})
+		default:
+			actions = append(actions, commitAction{
+				Action:   "update",
+				FilePath: c.Path,
+				Content:  base64.StdEncoding.EncodeToString([]byte(c.Desired)),
+				Encoding: "base64",
 			})
 		}
 	}
 
-	input := map[string]any{
-		"branch": map[string]string{
-			"repositoryNameWithOwner": repo,
-			"branchName":              branch,
-		},
-		"message":         map[string]string{"headline": message},
-		"expectedHeadOid": headSHA,
-		"fileChanges":     fileChanges{Additions: adds, Deletions: dels},
-	}
-
-	const mutation = `mutation($input: CreateCommitOnBranchInput!) {
-  createCommitOnBranch(input: $input) {
-    commit { oid }
-  }
-}`
-
 	body := map[string]any{
-		"query":     mutation,
-		"variables": map[string]any{"input": input},
+		"branch":         branch,
+		"commit_message": message,
+		"actions":        actions,
 	}
-	bodyJSON, err := json.Marshal(body)
+	if startBranch != "" {
+		body["start_branch"] = startBranch
+	}
+
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
 
-	tmpFile, err := os.CreateTemp("", "gh-infra-graphql-*.json")
-	if err != nil {
-		return fmt.Errorf("create temp file: %w", err)
-	}
-	defer os.Remove(tmpFile.Name())
-
-	if _, err := tmpFile.Write(bodyJSON); err != nil {
-		tmpFile.Close()
-		return fmt.Errorf("write temp file: %w", err)
-	}
-	tmpFile.Close()
-
-	out, err := p.runner.Run(ctx, "api", "graphql", "--input", tmpFile.Name())
-	if err != nil {
-		return fmt.Errorf("graphql mutation: %w", err)
-	}
-
-	var resp struct {
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
-	}
-	if err := json.Unmarshal(out, &resp); err == nil && len(resp.Errors) > 0 {
-		return fmt.Errorf("graphql: %s", resp.Errors[0].Message)
+	endpoint := fmt.Sprintf("projects/%s/repository/commits", glab.EncodePath(repo))
+	if _, err := p.runner.RunWithStdin(ctx, payload, "api", endpoint, "--method", "POST", "--input", "-"); err != nil {
+		return fmt.Errorf("commit to %s: %w", repo, err)
 	}
 	return nil
 }
 
-// applyToEmptyRepo uses Contents API as fallback for repos with no commits.
-func (p *Processor) applyToEmptyRepo(ctx context.Context, repo string, changes []Change, opts ApplyOptions) error {
-	p.writer.Progress(fmt.Sprintf("Updating %s (empty repo, using fallback)...", repo))
-	message := opts.CommitMessage
-	if message == "" {
-		message = fmt.Sprintf("chore: sync %s files via gh-infra", opts.FileSetID)
+// createMergeRequest opens a merge request from sourceBranch into targetBranch,
+// returning its web URL. If a merge request already exists for the source
+// branch, its URL is returned instead.
+func (p *Processor) createMergeRequest(ctx context.Context, repo, targetBranch, sourceBranch string, opts ApplyOptions) (string, error) {
+	title := opts.PRTitle
+	if title == "" {
+		title = resolveCommitMessage(opts)
 	}
-	for _, c := range changes {
-		commitMsg := fmt.Sprintf("%s: %s", message, c.Path)
-		if err := p.putFileViaContentsAPI(ctx, repo, c.Path, c.Desired, "", commitMsg, ""); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// putFileViaContentsAPI creates or updates a single file using the Contents API.
-// Pass sha="" for new files. Pass branch="" to use the repository's default branch.
-func (p *Processor) putFileViaContentsAPI(ctx context.Context, repo, path, content, sha, message, branch string) error {
-	encoded := base64.StdEncoding.EncodeToString([]byte(content))
-	endpoint := fmt.Sprintf("repos/%s/contents/%s", repo, path)
-
-	args := []string{
-		"api", endpoint,
-		"--method", "PUT",
-		"-f", fmt.Sprintf("message=%s", message),
-		"-f", fmt.Sprintf("content=%s", encoded),
-	}
-	if sha != "" {
-		args = append(args, "-f", fmt.Sprintf("sha=%s", sha))
-	}
-	if branch != "" {
-		args = append(args, "-f", fmt.Sprintf("branch=%s", branch))
+	description := opts.PRBody
+	if description == "" {
+		description = fmt.Sprintf("Automated file sync by gh-infra FileSet `%s`.", opts.FileSetID)
 	}
 
-	_, err := p.runner.Run(ctx, args...)
-	if err != nil {
-		return fmt.Errorf("put %s: %w", path, err)
-	}
-	return nil
-}
-
-func (p *Processor) getHeadSHA(ctx context.Context, repo string) (sha, branch string, err error) {
-	out, err := p.runner.Run(ctx, "repo", "view", repo, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
-	if err != nil {
-		return "", "", err
-	}
-	branch = strings.TrimSpace(string(out))
-	if branch == "" {
-		return "", "", fmt.Errorf("repository is empty (no default branch)")
-	}
-
-	out, err = p.runner.Run(ctx, "api", fmt.Sprintf("repos/%s/git/ref/heads/%s", repo, branch), "--jq", ".object.sha")
-	if err != nil {
-		return "", "", err
-	}
-	sha = strings.TrimSpace(string(out))
-	return sha, branch, nil
-}
-
-// createBranchAt creates or force-updates a branch pointing to the given SHA.
-func (p *Processor) createBranchAt(ctx context.Context, repo, branch, sha string) error {
-	_, err := p.runner.Run(ctx, "api", fmt.Sprintf("repos/%s/git/refs", repo),
-		"--method", "POST",
-		"-f", fmt.Sprintf("ref=refs/heads/%s", branch),
-		"-f", fmt.Sprintf("sha=%s", sha),
-	)
-	if err != nil {
-		if strings.Contains(err.Error(), "Reference already exists") {
-			_, err = p.runner.Run(ctx, "api", fmt.Sprintf("repos/%s/git/refs/heads/%s", repo, branch),
-				"--method", "PATCH",
-				"-f", fmt.Sprintf("sha=%s", sha),
-				"-F", "force=true",
-			)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// openPR opens a pull request from head into base. The head branch must already exist.
-func (p *Processor) openPR(ctx context.Context, repo, base, head string, opts ApplyOptions) (string, error) {
-	prTitle := opts.PRTitle
-	if prTitle == "" {
-		prTitle = resolveCommitMessage(opts)
-	}
-	prBody := opts.PRBody
-	if prBody == "" {
-		prBody = fmt.Sprintf("Automated file sync by gh-infra FileSet `%s`.", opts.FileSetID)
-	}
-	out, err := p.runner.Run(ctx, "pr", "create",
-		"--repo", repo,
-		"--base", base,
-		"--head", head,
-		"--title", prTitle,
-		"--body", prBody,
-	)
-	if err != nil && strings.Contains(err.Error(), "already exists") {
-		existing, lookupErr := p.runner.Run(ctx, "pr", "view",
-			"--repo", repo,
-			head,
-			"--json", "url", "--jq", ".url",
-		)
-		if lookupErr == nil {
-			return strings.TrimSpace(string(existing)), nil
-		}
-		return "", nil
-	}
+	payload, err := json.Marshal(map[string]string{
+		"source_branch": sourceBranch,
+		"target_branch": targetBranch,
+		"title":         title,
+		"description":   description,
+	})
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(out)), nil
+
+	endpoint := fmt.Sprintf("projects/%s/merge_requests", glab.EncodePath(repo))
+	out, err := p.runner.RunWithStdin(ctx, payload, "api", endpoint, "--method", "POST", "--input", "-")
+	if err != nil {
+		if existing := p.findOpenMergeRequest(ctx, repo, sourceBranch); existing != "" {
+			return existing, nil
+		}
+		return "", err
+	}
+
+	var resp struct {
+		WebURL string `json:"web_url"`
+	}
+	if err := json.Unmarshal(out, &resp); err != nil {
+		return "", fmt.Errorf("parse merge request response: %w", err)
+	}
+	return resp.WebURL, nil
+}
+
+// findOpenMergeRequest returns the web URL of an open merge request for the
+// given source branch, or "" if none exists.
+func (p *Processor) findOpenMergeRequest(ctx context.Context, repo, sourceBranch string) string {
+	endpoint := fmt.Sprintf("projects/%s/merge_requests?source_branch=%s&state=opened",
+		glab.EncodePath(repo), url.QueryEscape(sourceBranch))
+	out, err := p.runner.Run(ctx, "api", endpoint)
+	if err != nil {
+		return ""
+	}
+	var mrs []struct {
+		WebURL string `json:"web_url"`
+	}
+	if err := json.Unmarshal(out, &mrs); err != nil || len(mrs) == 0 {
+		return ""
+	}
+	return mrs[0].WebURL
+}
+
+// repoState returns the project's default branch and whether the repository is
+// empty (has no commits yet). GitLab reports a default branch name even for
+// empty projects, so emptiness is taken from the dedicated empty_repo flag.
+func (p *Processor) repoState(ctx context.Context, repo string) (defaultBranch string, empty bool, err error) {
+	out, err := p.runner.Run(ctx, "api", "projects/"+glab.EncodePath(repo))
+	if err != nil {
+		return "", false, err
+	}
+	var raw struct {
+		DefaultBranch string `json:"default_branch"`
+		EmptyRepo     bool   `json:"empty_repo"`
+	}
+	if err := json.Unmarshal(out, &raw); err != nil {
+		return "", false, fmt.Errorf("parse project %s: %w", repo, err)
+	}
+	return raw.DefaultBranch, raw.EmptyRepo, nil
+}
+
+// branchExists reports whether the given branch exists in the project.
+func (p *Processor) branchExists(ctx context.Context, repo, branch string) bool {
+	_, err := p.runner.Run(ctx, "api",
+		fmt.Sprintf("projects/%s/repository/branches/%s", glab.EncodePath(repo), glab.EncodePath(branch)))
+	return err == nil
+}
+
+// deleteBranch removes a branch from the project.
+func (p *Processor) deleteBranch(ctx context.Context, repo, branch string) error {
+	_, err := p.runner.Run(ctx, "api",
+		fmt.Sprintf("projects/%s/repository/branches/%s", glab.EncodePath(repo), glab.EncodePath(branch)),
+		"--method", "DELETE")
+	return err
 }
 
 // sanitizeBranchName converts an identity string into a valid Git branch name component.

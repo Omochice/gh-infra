@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/babarot/gh-infra/internal/glab"
@@ -90,6 +92,13 @@ func (p *Processor) Plan(ctx context.Context, fileSets []*manifest.FileSet, filt
 		updateStatus := func(s string) {
 			tracker.UpdateStatus(fullName, s)
 		}
+		// Resolve the default branch once per repo; all file lookups for this
+		// unit read from it. An empty repo has no branch to read, so every
+		// planned file becomes a create.
+		ref, empty, _ := p.repoState(ctx, fullName)
+		if empty {
+			ref = ""
+		}
 		var out []Change
 		for _, file := range u.files {
 			updateStatus("fetching file " + file.Path + "...")
@@ -125,11 +134,11 @@ func (p *Processor) Plan(ctx context.Context, fileSets []*manifest.FileSet, filt
 			}
 			// create_only: create if missing, skip entirely if exists
 			if file.Reconcile == manifest.ReconcileCreateOnly {
-				change := p.planCreateOnly(ctx, u.fileSetName, fullName, file)
+				change := p.planCreateOnly(ctx, u.fileSetName, fullName, file, ref)
 				out = append(out, change)
 				continue
 			}
-			change := p.planFile(ctx, u.fileSetName, fullName, file)
+			change := p.planFile(ctx, u.fileSetName, fullName, file, ref)
 			out = append(out, change)
 		}
 		// Authoritative mode: detect orphaned files in target repo
@@ -145,7 +154,7 @@ func (p *Processor) Plan(ctx context.Context, fileSets []*manifest.FileSet, filt
 		}
 		for dirScope := range authoritativeDirs {
 			updateStatus("scanning " + dirScope + "...")
-			repoFiles, err := p.fetchDirectoryContents(ctx, fullName, dirScope)
+			repoFiles, err := p.fetchDirectoryContents(ctx, fullName, dirScope, ref)
 			if err != nil {
 				// Directory doesn't exist in repo yet — nothing to delete
 				continue
@@ -188,8 +197,8 @@ func (p *Processor) Plan(ctx context.Context, fileSets []*manifest.FileSet, filt
 }
 
 // planCreateOnly handles reconcile: create_only — create if missing, NoOp if exists.
-func (p *Processor) planCreateOnly(ctx context.Context, fileSetName, repo string, file manifest.FileEntry) Change {
-	current, err := p.fetchFileContent(ctx, repo, file.Path)
+func (p *Processor) planCreateOnly(ctx context.Context, fileSetName, repo string, file manifest.FileEntry, ref string) Change {
+	current, err := p.fetchFileContent(ctx, repo, file.Path, ref)
 	if err != nil || !current.Exists {
 		return Change{
 			FileSetID: fileSetName,
@@ -207,8 +216,8 @@ func (p *Processor) planCreateOnly(ctx context.Context, fileSetName, repo string
 	}
 }
 
-func (p *Processor) planFile(ctx context.Context, fileSetName, repo string, file manifest.FileEntry) Change {
-	current, err := p.fetchFileContent(ctx, repo, file.Path)
+func (p *Processor) planFile(ctx context.Context, fileSetName, repo string, file manifest.FileEntry, ref string) Change {
+	current, err := p.fetchFileContent(ctx, repo, file.Path, ref)
 	if err != nil || !current.Exists {
 		return Change{
 			FileSetID: fileSetName,
@@ -244,16 +253,25 @@ func (p *Processor) planFile(ctx context.Context, fileSetName, repo string, file
 	}
 }
 
-func (p *Processor) fetchFileContent(ctx context.Context, repo, path string) (*State, error) {
-	out, err := p.runner.Run(ctx, "api", fmt.Sprintf("repos/%s/contents/%s", repo, path))
+func (p *Processor) fetchFileContent(ctx context.Context, repo, path, ref string) (*State, error) {
+	if ref == "" {
+		return &State{Path: path, Exists: false}, nil
+	}
+
+	endpoint := fmt.Sprintf("projects/%s/repository/files/%s?ref=%s",
+		glab.EncodePath(repo), glab.EncodePath(path), url.QueryEscape(ref))
+	out, err := p.runner.Run(ctx, "api", endpoint)
 	if err != nil {
+		if errors.Is(err, glab.ErrNotFound) {
+			return &State{Path: path, Exists: false}, nil
+		}
 		return &State{Path: path, Exists: false}, err
 	}
 
 	var raw struct {
 		Content  string `json:"content"`
 		Encoding string `json:"encoding"`
-		SHA      string `json:"sha"`
+		BlobID   string `json:"blob_id"`
 	}
 	if err := json.Unmarshal(out, &raw); err != nil {
 		return &State{Path: path, Exists: false}, err
@@ -271,36 +289,43 @@ func (p *Processor) fetchFileContent(ctx context.Context, repo, path string) (*S
 	return &State{
 		Path:    path,
 		Content: content,
-		SHA:     raw.SHA,
+		SHA:     raw.BlobID,
 		Exists:  true,
 	}, nil
 }
 
-// fetchDirectoryContents returns all file paths under a directory in a repo (recursively).
-func (p *Processor) fetchDirectoryContents(ctx context.Context, repo, dirPath string) ([]string, error) {
-	out, err := p.runner.Run(ctx, "api", fmt.Sprintf("repos/%s/contents/%s", repo, dirPath))
-	if err != nil {
-		return nil, err
-	}
-
-	var items []struct {
-		Path string `json:"path"`
-		Type string `json:"type"`
-	}
-	if err := json.Unmarshal(out, &items); err != nil {
-		return nil, err
+// fetchDirectoryContents returns all file paths under a directory in a repo.
+// The GitLab tree endpoint with recursive=true returns every nested blob in a
+// flat list, so no client-side recursion is needed; results are paginated
+// manually because `glab api --paginate` concatenates pages into invalid JSON.
+func (p *Processor) fetchDirectoryContents(ctx context.Context, repo, dirPath, ref string) ([]string, error) {
+	if ref == "" {
+		return nil, nil
 	}
 
 	var files []string
-	for _, item := range items {
-		if item.Type == "file" {
-			files = append(files, item.Path)
-		} else if item.Type == "dir" {
-			subFiles, err := p.fetchDirectoryContents(ctx, repo, item.Path)
-			if err != nil {
-				continue
+	for page := 1; ; page++ {
+		endpoint := fmt.Sprintf("projects/%s/repository/tree?path=%s&ref=%s&recursive=true&per_page=100&page=%d",
+			glab.EncodePath(repo), url.QueryEscape(dirPath), url.QueryEscape(ref), page)
+		out, err := p.runner.Run(ctx, "api", endpoint)
+		if err != nil {
+			return nil, err
+		}
+
+		var items []struct {
+			Path string `json:"path"`
+			Type string `json:"type"` // "blob" or "tree"
+		}
+		if err := json.Unmarshal(out, &items); err != nil {
+			return nil, err
+		}
+		for _, item := range items {
+			if item.Type == "blob" {
+				files = append(files, item.Path)
 			}
-			files = append(files, subFiles...)
+		}
+		if len(items) < 100 {
+			break
 		}
 	}
 	return files, nil

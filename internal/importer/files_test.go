@@ -19,7 +19,7 @@ func callPlan(ctx context.Context, runner glab.Runner, fullName string, file man
 		RepoIndex: 0,
 		Repo:      repo,
 		RepoCount: repoCount,
-	})
+	}, "main")
 }
 
 // callPlanShared is like callPlan but marks the source as shared.
@@ -31,7 +31,7 @@ func callPlanShared(ctx context.Context, runner glab.Runner, fullName string, fi
 		Repo:      repo,
 		RepoCount: repoCount,
 		Shared:    true,
-	})
+	}, "main")
 }
 
 func TestPlanImportEntry_ExclusiveSourceUsesWriteSource(t *testing.T) {
@@ -91,10 +91,10 @@ func TestPlanImportEntry_WriteInline(t *testing.T) {
 	}
 }
 
-func TestPlanImportEntry_SkipGitHubSource(t *testing.T) {
+func TestPlanImportEntry_SkipGitLabSource(t *testing.T) {
 	file := manifest.FileEntry{
 		Path:   ".github/workflows/ci.yaml",
-		Source: "github://other-org/templates/ci.yaml",
+		Source: "gitlab://other-org/templates/ci.yaml",
 	}
 	doc := &manifest.FileDocument{
 		Resource:   &manifest.FileSet{},
@@ -280,7 +280,7 @@ func TestPlanImportEntry_TemplateSyntaxImportsLiteralDiff(t *testing.T) {
 	}
 	runner := &glab.MockRunner{
 		Responses: map[string][]byte{
-			"api repos/org/repo/contents/go.mod": []byte(`{"content":"` + base64.StdEncoding.EncodeToString([]byte("module github.com/org/repo\n\ngo 1.27.0\n\nrequire example.com/foo v1.2.3\n")) + `","encoding":"base64"}`),
+			"api projects/org%2Frepo/repository/files/go.mod?ref=main": []byte(`{"content":"` + base64.StdEncoding.EncodeToString([]byte("module github.com/org/repo\n\ngo 1.27.0\n\nrequire example.com/foo v1.2.3\n")) + `","encoding":"base64"}`),
 		},
 	}
 
@@ -318,7 +318,7 @@ func TestPlanImportEntry_ChangedVarsPlaceholderSkips(t *testing.T) {
 	}
 	runner := &glab.MockRunner{
 		Responses: map[string][]byte{
-			"api repos/org/repo/contents/Makefile": []byte(`{"content":"` + base64.StdEncoding.EncodeToString([]byte("GO_VERSION=1.27.3\nTOOL=new\n")) + `","encoding":"base64"}`),
+			"api projects/org%2Frepo/repository/files/Makefile?ref=main": []byte(`{"content":"` + base64.StdEncoding.EncodeToString([]byte("GO_VERSION=1.27.3\nTOOL=new\n")) + `","encoding":"base64"}`),
 		},
 	}
 
@@ -348,7 +348,7 @@ func TestPlanImportEntry_TemplateLineLiteralChangeAroundPlaceholder(t *testing.T
 	}
 	runner := &glab.MockRunner{
 		Responses: map[string][]byte{
-			"api repos/org/repo/contents/.gitignore": []byte(`{"content":"` + base64.StdEncoding.EncodeToString([]byte("repo*\ndist\ncoverage.out\n")) + `","encoding":"base64"}`),
+			"api projects/org%2Frepo/repository/files/.gitignore?ref=main": []byte(`{"content":"` + base64.StdEncoding.EncodeToString([]byte("repo*\ndist\ncoverage.out\n")) + `","encoding":"base64"}`),
 		},
 	}
 

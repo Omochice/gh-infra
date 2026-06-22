@@ -195,7 +195,7 @@ func TestResolveFiles_InheritsContentAndSource(t *testing.T) {
 				{
 					Path:           ".goreleaser.yaml",
 					Content:        "dummy message",
-					Source:         "github://owner/repo/templates/.goreleaser.yaml",
+					Source:         "gitlab://owner/repo/templates/.goreleaser.yaml",
 					OriginalSource: "templates/.goreleaser.yaml",
 				},
 			},
@@ -217,8 +217,8 @@ func TestResolveFiles_InheritsContentAndSource(t *testing.T) {
 	if result[0].Content != "dummy message" {
 		t.Errorf("Content = %q, want %q", result[0].Content, "dummy message")
 	}
-	if result[0].Source != "github://owner/repo/templates/.goreleaser.yaml" {
-		t.Errorf("Source = %q, want %q", result[0].Source, "github://owner/repo/templates/.goreleaser.yaml")
+	if result[0].Source != "gitlab://owner/repo/templates/.goreleaser.yaml" {
+		t.Errorf("Source = %q, want %q", result[0].Source, "gitlab://owner/repo/templates/.goreleaser.yaml")
 	}
 	if result[0].OriginalSource != "templates/.goreleaser.yaml" {
 		t.Errorf("OriginalSource = %q, want %q", result[0].OriginalSource, "templates/.goreleaser.yaml")

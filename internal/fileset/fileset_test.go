@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -18,25 +19,42 @@ func init() {
 	ui.DisableStyles()
 }
 
-// helper: build a GitHub Contents API JSON response
-func contentsJSON(content, sha string) []byte {
+// helper: build a GitLab repository files API JSON response
+func contentsJSON(content, blobID string) []byte {
 	encoded := base64.StdEncoding.EncodeToString([]byte(content))
-	resp := struct {
-		Content  string `json:"content"`
-		Encoding string `json:"encoding"`
-		SHA      string `json:"sha"`
-	}{
-		Content:  encoded,
-		Encoding: "base64",
-		SHA:      sha,
+	resp := map[string]string{
+		"content":  encoded,
+		"encoding": "base64",
+		"blob_id":  blobID,
 	}
 	b, _ := json.Marshal(resp)
 	return b
 }
 
-// helper: build a mock key for the contents API fetch call
+// helper: build a mock key for the repository files fetch call
 func contentsKey(repo, path string) string {
-	return fmt.Sprintf("api repos/%s/contents/%s", repo, path)
+	return fmt.Sprintf("api projects/%s/repository/files/%s?ref=main",
+		glab.EncodePath(repo), glab.EncodePath(path))
+}
+
+// helper: build a mock key for the project lookup (default branch / empty flag)
+func projectKey(repo string) string {
+	return "api projects/" + glab.EncodePath(repo)
+}
+
+// helper: build a GitLab project JSON response
+func projectJSON(defaultBranch string, empty bool) []byte {
+	b, _ := json.Marshal(map[string]any{
+		"default_branch": defaultBranch,
+		"empty_repo":     empty,
+	})
+	return b
+}
+
+// helper: build a mock key for the recursive tree listing (first page)
+func treeKey(repo, dir string) string {
+	return fmt.Sprintf("api projects/%s/repository/tree?path=%s&ref=main&recursive=true&per_page=100&page=1",
+		glab.EncodePath(repo), url.QueryEscape(dir))
 }
 
 func makeFileSet(owner, repo string, files []manifest.FileEntry) []*manifest.FileSet {
@@ -57,7 +75,9 @@ func makeFileSet(owner, repo string, files []manifest.FileEntry) []*manifest.Fil
 
 func TestPlan_NewFile(t *testing.T) {
 	mock := &glab.MockRunner{
-		Responses: map[string][]byte{},
+		Responses: map[string][]byte{
+			projectKey("owner/repo"): projectJSON("main", false),
+		},
 		Errors: map[string]error{
 			contentsKey("owner/repo", ".github/ci.yml"): glab.ErrNotFound,
 		},
@@ -83,6 +103,7 @@ func TestPlan_NewFile(t *testing.T) {
 func TestPlan_NoChange(t *testing.T) {
 	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
+			projectKey("owner/repo"):                    projectJSON("main", false),
 			contentsKey("owner/repo", ".github/ci.yml"): contentsJSON("name: CI", "abc123"),
 		},
 		Errors: map[string]error{},
@@ -105,6 +126,7 @@ func TestPlan_NoChange(t *testing.T) {
 func TestPlan_ContentDiffers(t *testing.T) {
 	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
+			projectKey("owner/repo"):                    projectJSON("main", false),
 			contentsKey("owner/repo", ".github/ci.yml"): contentsJSON("old content", "sha1"),
 		},
 		Errors: map[string]error{},
@@ -130,7 +152,9 @@ func TestPlan_ContentDiffers(t *testing.T) {
 
 func TestPlan_CreateOnly_FileNotExists(t *testing.T) {
 	mock := &glab.MockRunner{
-		Responses: map[string][]byte{},
+		Responses: map[string][]byte{
+			projectKey("owner/repo"): projectJSON("main", false),
+		},
 		Errors: map[string]error{
 			contentsKey("owner/repo", "VERSION"): glab.ErrNotFound,
 		},
@@ -153,6 +177,7 @@ func TestPlan_CreateOnly_FileNotExists(t *testing.T) {
 func TestPlan_CreateOnly_FileExists(t *testing.T) {
 	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
+			projectKey("owner/repo"):             projectJSON("main", false),
 			contentsKey("owner/repo", "VERSION"): contentsJSON("0.2.0", "sha1"),
 		},
 		Errors: map[string]error{},
@@ -175,6 +200,7 @@ func TestPlan_CreateOnly_FileExists(t *testing.T) {
 func TestPlan_MultipleFilesDiffer(t *testing.T) {
 	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
+			projectKey("owner/repo"):           projectJSON("main", false),
 			contentsKey("owner/repo", "a.txt"): contentsJSON("old a", "sha-a"),
 			contentsKey("owner/repo", "b.txt"): contentsJSON("old b", "sha-b"),
 		},
@@ -227,26 +253,21 @@ func (m *WildcardMockRunner) Run(_ context.Context, args ...string) ([]byte, err
 	return m.DefaultResponse, nil
 }
 
-// setupGraphQLMock creates a WildcardMockRunner for the GraphQL-based commit path.
-func setupGraphQLMock(repo string) *WildcardMockRunner {
+// setupCommitMock creates a WildcardMockRunner for the GitLab Commits API path.
+func setupCommitMock(repo string) *WildcardMockRunner {
 	mock := &WildcardMockRunner{
 		MockRunner: glab.MockRunner{
 			Responses: map[string][]byte{
-				// Get default branch
-				fmt.Sprintf("repo view %s --json defaultBranchRef --jq .defaultBranchRef.name", repo): []byte("main"),
-				// Get HEAD SHA
-				fmt.Sprintf("api repos/%s/git/ref/heads/main --jq .object.sha", repo): []byte("head123"),
+				projectKey(repo): projectJSON("main", false),
 			},
 			Errors: map[string]error{},
 		},
-		// Default response for GraphQL mutation and other dynamic calls
-		DefaultResponse: []byte(`{"data":{"createCommitOnBranch":{"commit":{"oid":"new-sha-456"}}}}`),
 	}
 	return mock
 }
 
 func TestApply_CreateFile(t *testing.T) {
-	mock := setupGraphQLMock("owner/repo")
+	mock := setupCommitMock("owner/repo")
 	p := NewProcessor(mock, ui.NewStandardPrinterWith(&bytes.Buffer{}, &bytes.Buffer{}))
 
 	changes := []Change{
@@ -268,15 +289,15 @@ func TestApply_CreateFile(t *testing.T) {
 		t.Errorf("unexpected error: %v", results[0].Err)
 	}
 
-	// Verify GraphQL mutation was called
+	// Verify the Commits API was called
 	callLog := strings.Join(flattenCalls(mock.Called), " | ")
-	if !strings.Contains(callLog, "api graphql") {
-		t.Errorf("expected GraphQL mutation call, got: %s", callLog)
+	if !strings.Contains(callLog, "repository/commits") {
+		t.Errorf("expected Commits API call, got: %s", callLog)
 	}
 }
 
 func TestApply_UpdateFile(t *testing.T) {
-	mock := setupGraphQLMock("owner/repo")
+	mock := setupCommitMock("owner/repo")
 	p := NewProcessor(mock, ui.NewStandardPrinterWith(&bytes.Buffer{}, &bytes.Buffer{}))
 
 	changes := []Change{
@@ -406,8 +427,8 @@ func TestCountChanges(t *testing.T) {
 // Authoritative mode tests
 // ---------------------------------------------------------------------------
 
-// dirContentsJSON builds a GitHub Contents API JSON response for a directory listing.
-func dirContentsJSON(files []struct{ Path, Type string }) []byte {
+// treeJSON builds a GitLab repository tree JSON response for a directory listing.
+func treeJSON(files []struct{ Path, Type string }) []byte {
 	type item struct {
 		Path string `json:"path"`
 		Type string `json:"type"`
@@ -423,16 +444,17 @@ func dirContentsJSON(files []struct{ Path, Type string }) []byte {
 func TestPlan_MirrorDetectsOrphans(t *testing.T) {
 	// file1.yml is declared in YAML, file2.yml is NOT → file2.yml should be ChangeDelete
 	dirFiles := []struct{ Path, Type string }{
-		{Path: "config/file1.yml", Type: "file"},
-		{Path: "config/file2.yml", Type: "file"},
+		{Path: "config/file1.yml", Type: "blob"},
+		{Path: "config/file2.yml", Type: "blob"},
 	}
 
 	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
+			projectKey("owner/repo"): projectJSON("main", false),
 			// file1.yml exists in repo with same content → NoOp
 			contentsKey("owner/repo", "config/file1.yml"): contentsJSON("content1", "sha1"),
-			// directory listing for authoritative orphan detection
-			contentsKey("owner/repo", "config"): dirContentsJSON(dirFiles),
+			// recursive tree listing for authoritative orphan detection
+			treeKey("owner/repo", "config"): treeJSON(dirFiles),
 		},
 		Errors: map[string]error{},
 	}
@@ -479,15 +501,16 @@ func TestPlan_MirrorDetectsOrphans(t *testing.T) {
 func TestPlan_AdditiveIgnoresOrphans(t *testing.T) {
 	// Same setup but with additive mode — no deletes should be generated
 	dirFiles := []struct{ Path, Type string }{
-		{Path: "config/file1.yml", Type: "file"},
-		{Path: "config/file2.yml", Type: "file"},
+		{Path: "config/file1.yml", Type: "blob"},
+		{Path: "config/file2.yml", Type: "blob"},
 	}
 
 	mock := &glab.MockRunner{
 		Responses: map[string][]byte{
+			projectKey("owner/repo"):                      projectJSON("main", false),
 			contentsKey("owner/repo", "config/file1.yml"): contentsJSON("content1", "sha1"),
-			// directory listing should NOT be called for additive mode, but include it to be safe
-			contentsKey("owner/repo", "config"): dirContentsJSON(dirFiles),
+			// tree listing should NOT be called for additive mode, but include it to be safe
+			treeKey("owner/repo", "config"): treeJSON(dirFiles),
 		},
 		Errors: map[string]error{},
 	}
