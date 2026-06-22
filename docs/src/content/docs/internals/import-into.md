@@ -17,26 +17,26 @@ It focuses on how gh-infra:
 
 `import --into` is the reverse direction of `plan` / `apply`.
 
-Instead of taking local manifests as the source of truth and pushing them to GitHub, it:
+Instead of taking local manifests as the source of truth and pushing them to GitLab, it:
 
 1. reads local manifests
-2. fetches current GitHub state
+2. fetches current GitLab state
 3. compares local vs remote
 4. writes approved changes back into local files and manifests
 
-This is intentionally conservative. The goal is not to reproduce GitHub content at any cost. The goal is to update local source-of-truth files **only when gh-infra can explain and preserve their structure safely**.
+This is intentionally conservative. The goal is not to reproduce GitLab content at any cost. The goal is to update local source-of-truth files **only when gh-infra can explain and preserve their structure safely**.
 
 ## High-Level Flow
 
 At a high level, `import --into` does the following:
 
 1. parse all manifests under the requested path
-2. match each `<owner/repo>` target to:
+2. match each `<namespace/project>` target to:
    - `Repository`
    - `RepositorySet`
    - `File`
    - `FileSet`
-3. fetch current GitHub state
+3. fetch current GitLab state
 4. build a combined diff result
 5. show a terminal plan
 6. optionally open the diff viewer for file changes
@@ -74,11 +74,11 @@ There are two very different reasons a file may appear as skipped.
 
 ### Default skip
 
-The file is still importable, but gh-infra chooses `skip` as the safest default for this run.
+The file is still importable, but gh-infra chooses `skip` (or `patch`) as the safest default for this run.
 
 Typical example:
 
-- `reconcile: create_only`
+- a source file shared across multiple projects, where writing the source directly would affect the other projects
 
 In this case:
 
@@ -98,7 +98,7 @@ In this case:
 
 Typical examples:
 
-- `github://` source
+- `gitlab://` source
 - directory-expanded patch target that cannot be reconstructed
 - template-backed file whose remote content cannot be safely mapped back to the original template
 
@@ -114,7 +114,7 @@ A local file may contain placeholders such as:
 - `<% .Repo.Owner %>`
 - `<% .Repo.FullName %>`
 
-but GitHub only stores the rendered result, for example:
+but GitLab only stores the rendered result, for example:
 
 - `my-project`
 - `babarot`
@@ -132,15 +132,15 @@ It works like this:
 2. keep trace information about which rendered segments came from:
    - literals
    - placeholders
-3. compare the rendered local content with the remote GitHub content
+3. compare the rendered local content with the remote GitLab content
 4. reconstruct updated template source by:
    - preserving the original placeholder source
    - allowing safe literal drift around those placeholders
 
 This is why files like `go.mod` can be imported safely:
 
-- `module github.com/<% .Repo.FullName %>` stays templated
-- nearby literal lines such as `go 1.26.1` can still be updated from GitHub
+- `module gitlab.com/<% .Repo.FullName %>` stays templated
+- nearby literal lines such as `go 1.26.1` can still be updated from GitLab
 
 ### What is considered safe
 
@@ -154,7 +154,7 @@ It can usually import cases where:
 
 Examples:
 
-- `module github.com/<% .Repo.FullName %>`
+- `module gitlab.com/<% .Repo.FullName %>`
 - `/<% .Repo.Name %>`
 
 ### What is considered unsafe
@@ -189,7 +189,7 @@ So:
 For example:
 
 - a `go.mod` file often keeps its placeholder-backed line intact, so gh-infra can preserve the placeholder and update literal lines
-- a `Makefile` may have changed structure so much on GitHub that the placeholder-backed lines are no longer recoverable as template source
+- a `Makefile` may have changed structure so much on GitLab that the placeholder-backed lines are no longer recoverable as template source
 
 ## Why `.Vars.*` Is More Restrictive
 

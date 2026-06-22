@@ -6,8 +6,8 @@ Template-backed files are not compared as raw template text.
 
 gh-infra:
 
-1. renders the local template for the target repository
-2. compares rendered content with the GitHub file
+1. renders the local template for the target project
+2. compares rendered content with the GitLab file
 3. attempts to reconstruct safe local source while preserving placeholders
 
 ## Importable Cases

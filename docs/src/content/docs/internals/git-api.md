@@ -1,41 +1,75 @@
 ---
-title: GraphQL Commit API vs Contents API
+title: Commits API & Merge Requests
 sidebar:
   order: 4
 ---
 
-gh-infra uses two different GitHub APIs to write files, depending on the repository state.
+gh-infra writes files to GitLab projects using the **Commits API**, optionally followed by the **Merge Requests API**. All requests are issued through the `glab` CLI; no GraphQL is involved.
 
-## GraphQL `createCommitOnBranch` (default)
+## Commits API (single atomic commit)
 
-For repositories with at least one commit, gh-infra uses the **GraphQL `createCommitOnBranch` mutation**. This mutation commits all file additions and deletions atomically in a single API call, and GitHub automatically marks the resulting commit as **Verified** — no local GPG or SSH signing is required.
-
-The process:
-
-1. Get the HEAD SHA of the default branch
-2. Send a `createCommitOnBranch` mutation with all file changes (additions as base64-encoded content, deletions by path)
-3. For `via: push` — the mutation targets the default branch directly
-4. For `via: pull_request` — gh-infra creates a branch first, then the mutation targets that branch, and a PR is opened
-
-All file changes are bundled into a single atomic, verified commit regardless of how many files are modified. This applies to both `push` and `pull_request` delivery methods.
-
-## Contents API (empty repository fallback)
-
-Repositories with **no commits** (e.g. freshly created) cannot use the GraphQL mutation because there is no existing HEAD. In this case, gh-infra automatically falls back to the **Contents API**.
-
-The Contents API can only operate on one file per request, so **each file becomes a separate commit**. The `via` setting is ignored — all files are pushed directly to the default branch.
+For every file distribution, gh-infra builds one request to the GitLab Commits API:
 
 ```
-# Normal repository (GraphQL createCommitOnBranch)
-commit abc123 ✓: "chore: sync files via gh-infra"
-  - .github/CODEOWNERS       (created)
-  - .github/workflows/ci.yml (created)
-  - LICENSE                   (created)
-
-# Empty repository (Contents API fallback)
-commit abc123: "chore: sync files: .github/CODEOWNERS"
-commit def456: "chore: sync files: .github/workflows/ci.yml"
-commit 789ghi: "chore: sync files: LICENSE"
+POST projects/:id/repository/commits
 ```
 
-This fallback is automatic — no user configuration is needed. After the first files are committed, all subsequent `apply` runs use the GraphQL mutation as normal.
+The JSON body bundles all file changes into a single atomic commit:
+
+```json
+{
+  "branch": "main",
+  "commit_message": "chore: sync files via gh-infra",
+  "actions": [
+    { "action": "create", "file_path": ".gitlab/CODEOWNERS", "content": "<base64>", "encoding": "base64" },
+    { "action": "update", "file_path": ".gitlab-ci.yml", "content": "<base64>", "encoding": "base64" },
+    { "action": "delete", "file_path": "LICENSE" }
+  ],
+  "start_branch": "main"
+}
+```
+
+Each entry in `actions` carries an `action` of `create`, `update`, or `delete`. Created and updated content is base64-encoded with `encoding: "base64"`. The whole set lands as one commit regardless of how many files are modified.
+
+The request body is passed to `glab` over stdin with `--input -` and `--method POST`.
+
+## Delivery Methods
+
+The `via` setting on a File/FileSet selects how the commit reaches the project.
+
+### `via: push`
+
+gh-infra commits straight to the default branch. The `branch` field of the request is the default branch, and no merge request is created.
+
+### `via: pull_request`
+
+gh-infra first (re)creates a source branch off the default branch, then commits to it, then opens a merge request:
+
+1. Recreate the source branch — the existing branch is deleted and recreated from the default branch (using `start_branch`) so the planned `create`/`update` actions stay consistent on re-runs.
+2. Commit all file changes to that branch via the Commits API.
+3. Open a merge request:
+   ```
+   POST projects/:id/merge_requests
+   ```
+
+Deleting and recreating the branch on each run keeps the action set valid: a file planned as `create` will not collide with a leftover copy from a previous run.
+
+## Empty Projects
+
+A freshly created project has no commits yet. GitLab still reports a `default_branch` name for such a project, so gh-infra detects emptiness via the `empty_repo` flag returned by the project API rather than by inspecting the branch.
+
+When `empty_repo` is true, the first Commits API call creates the default branch. The single-commit flow is otherwise unchanged — gh-infra does not need a separate fallback path for empty projects.
+
+```
+# Project with existing commits (via: push)
+commit abc123: "chore: sync files via gh-infra"
+  - .gitlab/CODEOWNERS  (created)
+  - .gitlab-ci.yml      (created)
+  - LICENSE             (created)
+
+# Empty project — first commit creates the default branch
+commit abc123: "chore: sync files via gh-infra"
+  - .gitlab/CODEOWNERS  (created)
+```
+
+All file changes land in a single commit in every case, with no per-file fallback.

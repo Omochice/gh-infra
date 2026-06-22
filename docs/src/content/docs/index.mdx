@@ -1,10 +1,10 @@
 ---
 title: gh-infra
-description: Declarative GitHub infrastructure management via YAML
+description: Declarative GitLab infrastructure management via YAML
 template: splash
 hero:
   tagline: >
-    Declarative GitHub infrastructure.<br>
+    Declarative GitLab infrastructure.<br>
     No state file. No HCL. Just YAML.
   actions:
     - text: Get Started
@@ -45,9 +45,10 @@ export const importRight = `<span class="hl-key">apiVersion:</span> gh-infra/v1
 <span class="hl-key">spec:</span>
   <span class="hl-key">description:</span> <span class="hl-str">"My awesome project"</span>
   <span class="hl-key">visibility:</span> public
-  <span class="hl-key">features:</span>
-    <span class="hl-key">wiki:</span> true
-    <span class="hl-key">discussions:</span> false`;
+  <span class="hl-key">archived:</span> false
+  <span class="hl-key">topics:</span>
+    - go
+    - cli`;
 
 <FadeIn>
 <div class="landing-section">
@@ -70,19 +71,16 @@ export const planLeft = `<span class="hl-key">apiVersion:</span> gh-infra/v1
   <span class="hl-key">owner:</span> babarot
 
 <span class="hl-key">spec:</span>
-  <span class="hl-key">description:</span> <span class="hl-str">"My awesome project"</span>
+  <span class="hl-key">description:</span> <span class="hl-changed">"My awesome project"</span>
   <span class="hl-key">visibility:</span> public
-  <span class="hl-key">features:</span>
-    <span class="hl-key">wiki:</span> <span class="hl-changed">false</span>
-    <span class="hl-key">discussions:</span> <span class="hl-changed">true</span>
+  <span class="hl-key">archived:</span> false
   <span class="hl-key">topics:</span>
     - <span class="hl-changed">go</span>
     - <span class="hl-changed">cli</span>`;
 
 export const planRight = `<span class="hl-dim"># babarot/my-project will be updated</span>
   <span class="hl-change">~</span> <span class="hl-repo">babarot/my-project</span>
-      <span class="hl-change">~</span> features.wiki         <span class="hl-old">true</span> <span class="hl-dim">→</span> <span class="hl-new">false</span>
-      <span class="hl-change">~</span> features.discussions  <span class="hl-old">false</span> <span class="hl-dim">→</span> <span class="hl-new">true</span>
+      <span class="hl-change">~</span> description           <span class="hl-old">"My project"</span> <span class="hl-dim">→</span> <span class="hl-new">"My awesome project"</span>
       <span class="hl-add">+</span> topics                <span class="hl-new">[go, cli]</span>
 
 <span class="hl-dim">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
@@ -111,7 +109,7 @@ export const applyLeft = `<span class="hl-prompt">$</span> <span class="hl-cmd">
 export const applyRight = `<span class="hl-dim">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
 
   <span class="hl-new">✓</span> <span class="hl-repo">babarot/my-project</span>
-      <span class="hl-new">✓</span> features            updated
+      <span class="hl-new">✓</span> description          updated
       <span class="hl-new">✓</span> topics              updated
 
 <span class="hl-dim">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>

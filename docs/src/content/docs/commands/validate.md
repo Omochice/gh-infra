@@ -4,7 +4,7 @@ sidebar:
   order: 1
 ---
 
-Check YAML syntax and schema without contacting GitHub.
+Check YAML syntax and schema without contacting GitLab.
 
 ```bash
 gh infra validate [path...]

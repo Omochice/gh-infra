@@ -1,22 +1,21 @@
 ---
 name: repository-manifest
 description: >
-  Complete YAML schema reference for Repository and RepositorySet resources.
-  Use when writing or editing manifests for repo settings, labels, actions,
-  branch protection, rulesets, secrets, variables, or repository defaults.
+  Complete YAML schema reference for Repository and RepositorySet resources on
+  GitLab. Use when writing or editing manifests for project basic settings
+  (description, visibility, archived, topics) or project defaults.
 ---
 
 # Repository Manifest Reference
 
-Use this skill when editing repository-side manifests. Keep the body small and load references only as needed.
+Use this skill when editing repository-side manifests. gh-infra is GitLab-only and drives the `glab` CLI; authentication is fully delegated to `glab` and no token is stored by the tool. GitLab calls repositories "projects". Keep the body small and load references only as needed.
 
 ## Core Rules
 
-- All `spec` fields are optional. Omitted fields are left unchanged on GitHub.
-- `Repository` manages one repository.
-- `RepositorySet` manages many repositories with shared `defaults`.
-- For new setups, prefer `rulesets` over classic `branch_protection`.
-- Secret values must use `${ENV_*}` indirection, never literal secrets.
+- All `spec` fields are optional. Omitted fields are left unchanged on GitLab.
+- `Repository` manages one project.
+- `RepositorySet` manages many projects with shared `defaults`.
+- The only managed basic settings are `description`, `visibility`, `archived`, and `topics`.
 
 ## Repository
 
@@ -24,11 +23,8 @@ Use this skill when editing repository-side manifests. Keep the body small and l
 apiVersion: gh-infra/v1
 kind: Repository
 metadata:
-  owner: my-org
-  name: my-repo
-reconcile:           # optional; controls collection reconciliation
-  rulesets: additive # additive (default) | authoritative
-  labels: additive
+  owner: my-group      # GitLab namespace (user or group); nested groups use full group path
+  name: my-project
 spec:
   # declare only managed fields
 ```
@@ -36,45 +32,21 @@ spec:
 Read these references as needed:
 
 - General settings and lifecycle: [references/general.md](./references/general.md)
-- Labels and reconcile mode: [references/labels.md](./references/labels.md)
-- Actions settings and validation traps: [references/actions.md](./references/actions.md)
-- Rulesets and branch protection: [references/protection.md](./references/protection.md)
-- Secrets and variables: [references/secrets-variables.md](./references/secrets-variables.md)
-- Security (Dependabot, vulnerability alerts): [references/security.md](./references/security.md)
+- Project defaults and overrides: [references/repository-set.md](./references/repository-set.md)
 
 ## RepositorySet
 
-Use `RepositorySet` when many repositories share defaults.
+Use `RepositorySet` when many projects share defaults.
 
 ```yaml
 apiVersion: gh-infra/v1
 kind: RepositorySet
 metadata:
-  owner: my-org
+  owner: my-group
 
 defaults:
-  reconcile:
-    rulesets: authoritative
-    labels: additive
   spec:
-    visibility: public
-    features:
-      wiki: false
-    merge_strategy:
-      allow_squash_merge: true
-      allow_rebase_merge: false
-      auto_delete_head_branches: true
-    rulesets:
-      - name: protect-main
-        target: branch
-        enforcement: active
-        conditions:
-          ref_name:
-            include: ["refs/heads/main"]
-        rules:
-          pull_request:
-            required_approving_review_count: 1
-          non_fast_forward: true
+    visibility: internal
 
 repositories:
   - name: repo-a
@@ -86,30 +58,23 @@ repositories:
     spec:
       description: "Service B"
       topics: [python, cli]
-      features:
-        wiki: true
+      visibility: private
 ```
 
 Override behavior matters:
 
-- Scalars are replaced
-- Simple lists are replaced entirely
-- Keyed collections are merged by key
-- Maps are merged by key
-
-This means `topics` replace the default list, while `labels` and `reconcile.labels` are merged by key/collection.
+- Scalars are replaced (`description`, `visibility`, `archived`)
+- `topics` is a list and is replaced entirely (not an additive merge)
 
 Read [references/repository-set.md](./references/repository-set.md) for the exact merge rules.
 
 ## High-Value Gotchas
 
-- `actions.enabled` is required when setting any other `actions.*` field
-- `actions.selected_actions` is valid only with `allowed_actions: selected`
-- `reconcile.labels: authoritative`, `reconcile.rulesets: authoritative`, and `reconcile.branch_protection: authoritative` delete undeclared remote entries; review `plan` carefully
-- `reconcile` without a corresponding `spec` collection is no-op; a collection is managed only when it appears in `spec`
-- `label_sync: mirror` is deprecated; use `reconcile.labels: authoritative`
+- `visibility` accepts only `public`, `internal`, or `private`
+- `topics` replaces the default list rather than merging
+- `metadata.owner` is a GitLab namespace; nested groups use the full group path
 - for `gh infra import --into`, use the dedicated `import-into` skill
-- Repository deletion is not supported
+- Project deletion is not supported
 
 ## Verification
 

@@ -12,11 +12,11 @@ spec:
     - repo-a
     - name: repo-b
       overrides:
-        - path: .github/CODEOWNERS
+        - path: CODEOWNERS
           content: |
             * @team-b
   files:
-    - path: .github/CODEOWNERS
+    - path: CODEOWNERS
       content: |
         * @username
 ```

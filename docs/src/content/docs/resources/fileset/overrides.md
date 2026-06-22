@@ -2,7 +2,7 @@
 title: Per-repo Overrides
 ---
 
-Each repository in a `FileSet` receives the same set of files. Overrides let you customize specific files for specific repos while keeping the rest consistent.
+Each project in a `FileSet` receives the same set of files. Overrides let you customize specific files for specific projects while keeping the rest consistent.
 
 ```yaml
 spec:
@@ -10,23 +10,23 @@ spec:
     - my-cli
     - name: gh-infra
       overrides:
-        - path: .github/CODEOWNERS
+        - path: CODEOWNERS
           content: |
             * @babarot @co-maintainer
 
   files:
-    - path: .github/CODEOWNERS
+    - path: CODEOWNERS
       content: |
         * @babarot
     - path: LICENSE
       source: ./templates/LICENSE
 ```
 
-In this example, `my-cli` gets the default CODEOWNERS (`* @babarot`), while `gh-infra` gets a customized version with an additional maintainer. Both repos receive the same LICENSE.
+In this example, `my-cli` gets the default CODEOWNERS (`* @babarot`), while `gh-infra` gets a customized version with an additional maintainer. Both projects receive the same LICENSE.
 
 ## How Overrides Work
 
-An override replaces the matching file entry (matched by `path`) for that repository only. The override must specify `path` and either `content` or `source`, just like a regular file entry.
+An override replaces the matching file entry (matched by `path`) for that project only. The override must specify `path` and either `content` or `source`, just like a regular file entry.
 
 Files without a matching override are unchanged — they use the default from the `files` list.
 

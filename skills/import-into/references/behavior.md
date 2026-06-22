@@ -10,8 +10,8 @@ gh infra import my-org/my-project my-org/my-cli --into=repos/
 
 ## Resources Affected
 
-- `Repository`: field-by-field YAML patch
-- `RepositorySet`: preserve defaults vs per-repo overrides where possible
+- `Repository`: field-by-field YAML patch of project basic settings (`description`, `visibility`, `archived`, `topics`)
+- `RepositorySet`: preserve defaults vs per-project overrides where possible
 - inline `File` / `FileSet` entries: update manifest `content: |`
 - local-source file entries: update the local source file
 
@@ -26,4 +26,4 @@ Keys:
 - `d` / `u`: scroll diff
 - `q` / `Esc`: return to confirmation
 
-Repository setting changes are shown in normal plan output, not the diff viewer.
+Project setting changes are shown in normal plan output, not the diff viewer.

@@ -12,14 +12,14 @@ Examples:
 
 ```yaml
 files:
-  - path: .github/CODEOWNERS
+  - path: CODEOWNERS
     content: "* @platform-team"
 ```
 
 ```yaml
 files:
-  - path: .github/workflows
-    source: ./templates/workflows/
+  - path: .gitlab/ci
+    source: ./templates/ci/
     reconcile: authoritative
 ```
 
@@ -32,7 +32,7 @@ files:
 
 ## Delivery
 
-`push`:
+`push` performs an atomic multi-file commit via the GitLab Commits API (`POST projects/:id/repository/commits` with an `actions` array):
 
 ```yaml
 spec:
@@ -40,7 +40,7 @@ spec:
   commit_message: "ci: sync managed files"
 ```
 
-`pull_request`:
+`pull_request` commits onto a source branch (branched from the default branch) and opens a GitLab merge request (`POST projects/:id/merge_requests`). The literal manifest value stays `pull_request`:
 
 ```yaml
 spec:
@@ -49,4 +49,4 @@ spec:
   pr_title: "Sync shared files"
 ```
 
-If the PR branch already exists, gh-infra updates that PR.
+The default source branch name is `gh-infra/sync-<id>`. If the source branch already exists, gh-infra updates that merge request.

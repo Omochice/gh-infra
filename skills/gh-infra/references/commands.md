@@ -8,13 +8,13 @@
 ## import
 
 ```bash
-gh infra import <owner/repo> [owner/repo ...]
-gh infra import <owner/repo> --into=<path>
+gh infra import <namespace/project> [namespace/project ...]
+gh infra import <namespace/project> --into=<path>
 ```
 
 Use plain `import` to bootstrap manifests.
 
-Use `--into` to pull live GitHub state back into existing manifests and local file sources. This is not the normal day-to-day workflow; use it when local YAML drifted behind GitHub and you want to reconcile local artifacts.
+Use `--into` to pull live GitLab state back into existing manifests and local file sources. This is not the normal day-to-day workflow; use it when local YAML drifted behind GitLab and you want to reconcile local artifacts.
 
 ## validate
 
@@ -23,7 +23,7 @@ gh infra validate [path...]
 ```
 
 - Checks YAML syntax and schema only
-- Does not contact GitHub
+- Does not contact GitLab
 - Exits nonzero on validation failure
 - Accepts multiple paths: `gh infra validate ./repos/ ./files/`
 
@@ -35,7 +35,7 @@ gh infra plan [path...]
 
 Flags:
 
-- `-r`, `--repo <owner/repo>`: limit to one repository
+- `-r`, `--repo <namespace/project>`: limit to one project
 - `--ci`: exit 1 if changes are detected
 - `--fail-on-unknown`: fail on non-gh-infra YAML kinds instead of skipping
 
@@ -47,9 +47,8 @@ gh infra apply [path...]
 
 Flags:
 
-- `-r`, `--repo <owner/repo>`: limit to one repository
+- `-r`, `--repo <namespace/project>`: limit to one project
 - `--auto-approve`: skip confirmation prompt
-- `--force-secrets`: re-send all declared secrets
 - `--fail-on-unknown`: fail on non-gh-infra YAML kinds instead of skipping
 
 Interactive diff viewer:

@@ -6,7 +6,7 @@ Inline content:
 
 ```yaml
 files:
-  - path: .github/CODEOWNERS
+  - path: CODEOWNERS
     content: |
       * @username
 ```
@@ -23,19 +23,19 @@ Local directory:
 
 ```yaml
 files:
-  - path: .github/workflows
-    source: ./templates/workflows/
+  - path: .gitlab/ci
+    source: ./templates/ci/
 ```
 
-GitHub source:
+GitLab source:
 
 ```text
-github://<owner>/<repo>/<path>
-github://<owner>/<repo>/<path>/
-github://<owner>/<repo>/<path>@<ref>
+gitlab://<namespace>/<project>/<path>
+gitlab://<namespace>/<project>/<path>/
+gitlab://<namespace>/<project>/<path>@<ref>
 ```
 
-Pin GitHub sources in production.
+A source without `@ref` resolves the project's default branch. Pin GitLab sources in production.
 
 ## Templating
 

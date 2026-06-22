@@ -6,7 +6,7 @@ sidebar:
 
 import { Steps } from '@astrojs/starlight/components';
 
-`patches` applies unified diff patches to file content before syncing. This lets you share a common template across repositories while making targeted, per-repo modifications — without duplicating the entire file.
+`patches` applies unified diff patches to file content before syncing. This lets you share a common template across projects while making targeted, per-project modifications — without duplicating the entire file.
 
 ## Quick Example
 
@@ -45,7 +45,7 @@ Where `patches/frontend-gitignore.patch` is a standard unified diff:
  coverage/
 ```
 
-The result is the full shared `.gitignore` with `dist/` and `.next/` added. When the shared template is updated (e.g., adding `.DS_Store`), every repo gets the change — including the frontend repo, where the patch is reapplied on top.
+The result is the full shared `.gitignore` with `dist/` and `.next/` added. When the shared template is updated (e.g., adding `.DS_Store`), every project gets the change — including the frontend project, where the patch is reapplied on top.
 
 ## Patch Sources
 
@@ -99,7 +99,7 @@ patches:
 Patches are applied after template expansion:
 
 ```
-source/content → template rendering (<% %>) → patches → sync to GitHub
+source/content → template rendering (<% %>) → patches → sync to GitLab
 ```
 
 This means patch context lines must match the **template-expanded** content, not the raw template.
@@ -169,7 +169,7 @@ Common causes:
 
 ## Interaction with Overrides
 
-In `FileSet`, per-repo overrides inherit `patches` from the base entry if the override doesn't specify its own:
+In `FileSet`, per-project overrides inherit `patches` from the base entry if the override doesn't specify its own:
 
 ```yaml
 spec:
@@ -192,11 +192,11 @@ spec:
 
 - `web-app`: uses overridden source with the base `default-extra-ignores.patch`
 - `mobile-app`: uses base source with the overridden `mobile-gitignore.patch`
-- All other repos: use base source with `default-extra-ignores.patch`
+- All other projects: use base source with `default-extra-ignores.patch`
 
 ## When to Use Patches vs a Separate File
 
-Patches are best when the result is **mostly the shared template** with a few targeted changes. If a repo's file diverges significantly from the template, a separate file is simpler and easier to maintain.
+Patches are best when the result is **mostly the shared template** with a few targeted changes. If a project's file diverges significantly from the template, a separate file is simpler and easier to maintain.
 
 | Situation | Approach |
 |---|---|

@@ -1,58 +1,42 @@
 ---
 name: ci-cd
 description: >
-  CI/CD integration patterns for gh-infra: auto-apply on merge, scheduled drift
-  detection, self-managed vs central-management layouts, and authentication
-  setup for GitHub Actions workflows.
+  CI/CD integration patterns for gh-infra on GitLab: auto-apply on merge,
+  scheduled drift detection, self-managed vs central-management layouts, and
+  authentication via glab in GitLab CI jobs.
 ---
 
 # CI/CD Integration
 
-Use this skill when the user wants GitHub Actions workflows around gh-infra.
+Use this skill when the user wants GitLab CI pipelines around gh-infra. The core pattern is running `gh infra apply` in a GitLab CI job (`.gitlab-ci.yml`) authenticated via the `glab` CLI; gh-infra stores no token of its own.
 
 ## Choose A Pattern
 
-- Self-managed: each repository owns its own `.github/infra.yaml`
-- Central management: one config repo manages many target repos
+- Self-managed: each project owns its own `.gitlab/infra.yaml`
+- Central management: one config project manages many target projects
 
 Read:
 
-- Self-managed workflow: [references/self-managed.md](./references/self-managed.md)
-- Central management workflow: [references/central.md](./references/central.md)
+- Self-managed pipeline: [references/self-managed.md](./references/self-managed.md)
+- Central management pipeline: [references/central.md](./references/central.md)
 
 ## Common Building Blocks
 
-- `gh infra apply ... --auto-approve` on merge to `main`
+- `gh infra apply ... --auto-approve` on merge to the default branch
 - `gh infra plan ... --ci` on a schedule for drift detection
-- use `GITHUB_TOKEN` only for self-managed single-repo workflows
-- use a fine-grained PAT or GitHub App token for cross-repo central management
+- `glab` reads `GITLAB_TOKEN` (or the job's `CI_JOB_TOKEN`) for authentication
 
 ## Authentication
 
-### Self-managed
-
-Use the default workflow token:
+gh-infra delegates all authentication to `glab`. In GitLab CI, expose a token through the `GITLAB_TOKEN` environment variable so `glab` can authenticate:
 
 ```yaml
-env:
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+variables:
+  GITLAB_TOKEN: $GITLAB_TOKEN   # CI/CD variable; a project/group access token or PAT
 ```
 
-### Central management
-
-The default workflow token cannot manage other repositories. Use:
-
-- a fine-grained PAT with the required per-repo permissions
-- or a GitHub App installation token
-
-Pass it as:
-
-```yaml
-env:
-  GITHUB_TOKEN: ${{ secrets.GH_INFRA_TOKEN }}
-```
-
-Never use a broad classic PAT.
+- Self-managed single-project jobs may use the pipeline's `CI_JOB_TOKEN`
+- Cross-project central management needs a project/group access token (or PAT) with API scope for every managed namespace
 
 ## Important Constraints
 
@@ -63,8 +47,8 @@ Never use a broad classic PAT.
 
 ## Typical Flows
 
-- PR review flow: run `plan` on pull requests touching manifests
-- Auto-apply flow: run `apply --auto-approve` on merge
+- MR review flow: run `plan` on merge requests touching manifests
+- Auto-apply flow: run `apply --auto-approve` on merge to the default branch
 - Drift detection flow: run `plan --ci` on a schedule
 
 Use both auto-apply and drift detection unless the user explicitly wants review-only behavior.

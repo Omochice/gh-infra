@@ -29,7 +29,7 @@ metadata:
   name: my-repo
 spec:
   files:
-    - path: .github/CODEOWNERS
+    - path: CODEOWNERS
       content: |
         * @username
     - path: LICENSE
@@ -41,7 +41,7 @@ spec:
 Key fields:
 
 - `files`: required
-- `via`: `push` or `pull_request`
+- `via`: `push` or `pull_request` (the literal manifest value stays `pull_request`; for GitLab delivery it opens a merge request)
 - `commit_message`, `branch`, `pr_title`, `pr_body`: delivery controls
 - `files[].vars`: template variables
 - `files[].patches`: unified diff patches
@@ -71,12 +71,12 @@ spec:
     - enhancd
     - name: gh-infra      # struct with overrides
       overrides:
-        - path: .github/CODEOWNERS
+        - path: CODEOWNERS
           content: |
             * @username @co-maintainer
 
   files:
-    - path: .github/CODEOWNERS
+    - path: CODEOWNERS
       content: |
         * @username
 
@@ -97,7 +97,7 @@ Overrides replace the matching base entry by `path` for that repository only.
 
 - Prefer patch files over inline patch blocks for files with tabs
 - Patch context must match template-expanded content, not raw template source
-- `github://` sources are import hard-skips because there is no local write target
+- `gitlab://` sources are import hard-skips because there is no local write target
 - Shared local source files in `FileSet` often default to the `patch` write action in `import --into`
 - `create_only` affects apply behavior, but import can still update the local master template
 
